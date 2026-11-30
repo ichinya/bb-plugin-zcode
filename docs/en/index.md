@@ -12,7 +12,7 @@ Use the models available in your ZCode account from BB. The plugin registers **Z
 | [`zcode-acp`](https://github.com/ichinya/zcode-acp) | Standalone Rust executable: ACP, Desktop authorization, sessions, models and quotas. Install/update in plugin settings, or select PATH/a custom path. |
 | **ZCode CLI** (`acp-zcode-cli`) | The ACP provider to select in a new BB thread. |
 
-The runtime is a separate executable, not a second BB plugin or npm dependency. The adapter automatically uses ZCode's embedded Electron/Node runtime, with no separate Node.js installation required for a recognized bundle.
+The Rust adapter runs the CLI shipped with ZCode. On Windows and macOS it can use ZCode’s bundled runtime. On Linux it uses Node.js on the selected BB machine.
 
 ## Plans stay separate
 

@@ -5,8 +5,8 @@ import { selectAcp } from "../scripts/managed-acp.mjs";
 import { createAcpInstaller } from "../scripts/acp-installer.mjs";
 import { runJson } from "../scripts/native-cli.mjs";
 import { PlanUsageCache } from "./usage-cache.mjs";
-import { desktopInstallation, desktopStatus } from "../acp-contract.js";
-import { withModelCatalog } from "../scripts/model-catalog.mjs";
+import { acpHostContract, desktopInstallation, desktopStatus } from "../acp-contract.js";
+import { resolveModelCatalog, withModelCatalog } from "../scripts/model-catalog.mjs";
 import { createDesktopInstaller } from "../scripts/zcode-installer.mjs";
 import { nativeEnvironment } from "../scripts/zcode-installation.mjs";
 const cache = new PlanUsageCache();
@@ -37,6 +37,11 @@ export default experimental_defineHostEntry({
     },
     acpStatus: async (input, context) => installer(context.experimental_paths.dataDir).status({ ...input, signal: AbortSignal.any([context.signal, context.lifecycle.signal, AbortSignal.timeout(40_000)]) }),
     acpInstall: async (_input, context) => installer(context.experimental_paths.dataDir).install({ signal: AbortSignal.any([context.signal, context.lifecycle.signal, AbortSignal.timeout(170_000)]) }),
+    catalogInfo: async ({ nativeEntry }, context) => {
+      const dir = context.experimental_paths.dataDir;
+      const result = await resolveModelCatalog(dir, nativeEnvironment(dir, nativeEntry));
+      return acpHostContract.catalogInfo.output.parse(result);
+    },
     inventory: async (input, context) => {
       const acpCommand = selectAcp(context?.experimental_paths?.dataDir, input.acpCommand).executable;
       const result = await runJson(["inventory"], { ...input, acpCommand, nativeEnv: nativeEnvironment(context?.experimental_paths?.dataDir, input.nativeEntry), timeout: 8_000 }) as { schemaVersion?: number; installed?: boolean };

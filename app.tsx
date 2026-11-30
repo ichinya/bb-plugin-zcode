@@ -3,12 +3,40 @@ import { definePluginApp, useRpc, useSettings } from "@get-bb/plugin-sdk/app";
 import { DesktopInstall } from "./desktop-install.js";
 import { acpRpcContract } from "./acp-contract.js";
 import type { z } from "zod";
-import type { acpStatus } from "./acp-contract.js";
+import type { acpStatus, modelCheck } from "./acp-contract.js";
 
 const labels = {
   ru: { computer: "Компьютер", current: "Используется", latest: "Последняя версия", managed: "Установлен плагином", missing: "Не установлен", noRelease: "Релиз ещё не опубликован", pending: "Бинарники ещё собираются", install: "Установить", update: "Обновить", check: "Проверить обновления", use: "Использовать установленный ACP", working: "Выполняется…", loading: "Загрузка…", empty: "Нет подключённых компьютеров", offline: "не в сети", ready: "Установлена версия", active: "Последняя версия установлена", target: "Платформа", link: "Релизы", custom: "Указанный путь имеет приоритет. Чтобы использовать скачанный ACP, нажмите «Использовать установленный ACP» — поле ACP executable будет очищено для всех компьютеров.", note: "Установка выполняется на выбранном компьютере. Новые чаты, модели и квоты используют установленный ACP, если поле ACP executable пустое. Работающие чаты продолжают использовать прежний бинарник.", sources: { custom: "указанный путь", managed: "установлен плагином", path: "из PATH" } },
   en: { computer: "Computer", current: "In use", latest: "Latest version", managed: "Installed by plugin", missing: "Not installed", noRelease: "No published release yet", pending: "Binaries are still building", install: "Install", update: "Update", check: "Check for updates", use: "Use installed ACP", working: "Working…", loading: "Loading…", empty: "No connected computers", offline: "offline", ready: "Installed version", active: "Latest version installed", target: "Platform", link: "Releases", custom: "The custom path has priority. To use the downloaded ACP, click “Use installed ACP”; this clears ACP executable for all computers.", note: "Installs on the selected computer. New chats, model discovery and quotas use the installed ACP when ACP executable is empty. Running chats keep their previous binary.", sources: { custom: "custom path", managed: "installed by plugin", path: "from PATH" } },
 };
+
+function ModelAccess({ hostId, language }: { hostId: string; language: "ru" | "en" }) {
+  const rpc = useRpc<typeof acpRpcContract>();
+  const [result, setResult] = useState<z.infer<typeof modelCheck> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const ru = language === "ru";
+  const sources = ru ? { custom: "указанный файл", desktop: "ZCode Desktop", cache: "кеш плагина", bundle: "из установки ZCode" }
+    : { custom: "custom file", desktop: "ZCode Desktop", cache: "plugin cache", bundle: "bundled" };
+  async function check() {
+    setBusy(true); setFailed(false); setResult(null);
+    try { setResult(await rpc.call("zcode.checkModels", { hostId })); }
+    catch { setFailed(true); }
+    finally { setBusy(false); }
+  }
+  return <section className="flex flex-col items-start gap-2" aria-busy={busy}>
+    <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={busy} onClick={() => void check()}>
+      {ru ? "Проверить доступ к моделям" : "Check model access"}
+    </button>
+    {result && <div role="status">
+      <p>{ru ? "Каталог моделей" : "Model catalog"} · {result.catalog ? sources[result.catalog.source] : (ru ? "не найден" : "unavailable")}
+        {result.catalog?.revision != null && <> · {ru ? "ревизия" : "revision"} {result.catalog.revision}</>}</p>
+      <p>{result.modelCount == null ? (ru ? "BB не удалось загрузить модели" : "BB could not load models")
+        : (ru ? "Доступно моделей в BB" : "Models available in BB") + " · " + result.modelCount}</p>
+    </div>}
+    {failed && <p role="alert">{ru ? "Не удалось проверить доступ на этой машине" : "Could not check access on this computer"}</p>}
+  </section>;
+}
 
 function AcpSettings() {
   const rpc = useRpc<typeof acpRpcContract>();
@@ -110,6 +138,7 @@ function AcpSettings() {
       {data?.managed && settings.values?.acpCommand && <p className="text-muted-foreground">{text.custom}</p>}
       <p className="text-muted-foreground">{text.note}</p>
       <a className="underline" href="https://github.com/ichinya/zcode-acp/releases" target="_blank" rel="noopener noreferrer">{text.link}</a>
+      {connected && <ModelAccess key={JSON.stringify([hostId, settings.values?.nativeEntry, settings.values?.acpCommand])} hostId={hostId} language={language} />}
       {connected && <DesktopInstall hostId={hostId} language={language} onInstalled={() => void rpc.call("zcode.refreshModels", { hostId }).catch(() => {})} />}
     </div>
   );

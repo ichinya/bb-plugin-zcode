@@ -71,6 +71,14 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       await connectedHost(hostId);
       return host.call("desktopInstallStatus", { nativeEntry: String((await settings.get()).nativeEntry ?? "").trim(), ...(refresh && { refresh }) }, { hostId, timeoutMs: 15_000 });
     },
+    "zcode.checkModels": async ({ hostId }) => {
+      await connectedHost(hostId);
+      const nativeEntry = String((await settings.get()).nativeEntry ?? "").trim();
+      const catalog = await host.call("catalogInfo", { nativeEntry }, { hostId, timeoutMs: 10_000 });
+      const result = await bb.sdk.providers.models({ hostId, providerId: ZCODE_CLI_PROVIDER_ID,
+        preferCached: false, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+      return { catalog, modelCount: result && !result.modelLoadError ? result.models.length : null };
+    },
     "zcode.refreshModels": async ({ hostId }) => {
       await connectedHost(hostId);
       await bb.sdk.providers.models({ hostId, providerId: ZCODE_CLI_PROVIDER_ID, preferCached: false, signal: AbortSignal.timeout(30_000) });

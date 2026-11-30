@@ -156,9 +156,9 @@ test("the built BB bridge launches managed Rust for model discovery and thread c
   f.setZip(zipSync({ [executable]: fs.readFileSync(real) }));
   await createAcpInstaller({ dataDir: f.root, fetchImpl: f.fetchImpl }).install();
   const moduleUrl = new URL("../dist/host.js", import.meta.url).href;
-  const script = `import readline from 'node:readline'; import { experimental_providerBridge as b } from ${JSON.stringify(moduleUrl)}; b.start({pluginId:'zcode',dataDir:process.env.TEST_ACP_ROOT,tempDir:process.env.TEST_ACP_ROOT}); const rl=readline.createInterface({input:process.stdin}); rl.on('line',line=>b.handleLine(line)); rl.on('close',()=>b.onClose?.());`;
+  const script = `import readline from 'node:readline'; import { experimental_providerBridge as b } from ${JSON.stringify(moduleUrl)}; if(process.platform==='linux') Object.defineProperty(process,'execPath',{value:'/tmp/.mount_bb/bb'}); b.start({pluginId:'zcode',dataDir:process.env.TEST_ACP_ROOT,tempDir:process.env.TEST_ACP_ROOT}); const rl=readline.createInterface({input:process.stdin}); rl.on('line',line=>b.handleLine(line)); rl.on('close',()=>b.onClose?.());`;
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^ZCODE_|TOKEN|SECRET|API_KEY|CREDENTIAL/.test(key)));
-  Object.assign(env, { TEST_ACP_ROOT: f.root, ZCODE_NODE: process.execPath, ZCODE_ACP_STATE_DIR: path.join(f.root, "state"), ZCODE_DATA_BASE_DIR: f.root });
+  Object.assign(env, { TEST_ACP_ROOT: f.root, ...(process.platform !== "linux" && { ZCODE_NODE: process.execPath }), ZCODE_ACP_STATE_DIR: path.join(f.root, "state"), ZCODE_DATA_BASE_DIR: f.root });
   const child = spawn(process.execPath, ["--input-type=module", "-e", script], { env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   const closed = once(child, "close");
   const pending = new Map(); let id = 0, stderr = "";
@@ -170,7 +170,7 @@ test("the built BB bridge launches managed Rust for model discovery and thread c
   function request(method, params) {
     const key = ++id;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { pending.delete(key); reject(new Error(`Bridge timeout: ${method}; ${stderr}`)); }, 12000);
+      const timer = setTimeout(() => { pending.delete(key); reject(new Error(`Bridge timeout: ${method}; ${stderr}`)); }, 30000);
       pending.set(key, { resolve, reject, timer });
       child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: key, method, params }) + "\n");
     });

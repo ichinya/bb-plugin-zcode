@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { createDesktopInstaller, parseDesktopRelease, parseDesktopManifest } from "../scripts/zcode-installer.mjs";
 import { desktopCandidates, installedDesktop, nativeEnvironment } from "../scripts/zcode-installation.mjs";
 import { resolveBridgeLine } from "../scripts/managed-acp.mjs";
-import { withModelCatalog } from "../scripts/model-catalog.mjs";
+import { resolveModelCatalog, withModelCatalog } from "../scripts/model-catalog.mjs";
 import plugin from "../dist/server.js";
 
 function writeVersion(resources, version) {
@@ -126,7 +126,7 @@ test("the official model catalog is refreshed once per version and explicit over
     modelConfigRules: { modelRules: [] },
   } });
   fs.writeFileSync(path.join(configDir, "zcode-builtin.json"), JSON.stringify(catalog(1, ["GLM-5.3"])));
-  const env = { ZCODE_NATIVE_ENTRY: entry };
+  const env = { ZCODE_NATIVE_ENTRY: entry, ZCODE_STORAGE_DIR: path.join(f.root, "desktop-data") };
   const remote = "https://cdn-zcode.z.ai/zcode/config/zcode-builtin-production.json";
   const urls = [];
   const fetchImpl = async url => {
@@ -143,6 +143,22 @@ test("the official model catalog is refreshed once per version and explicit over
   const override = { ...env, ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: "/explicit/custom.json" };
   assert.equal(await withModelCatalog(f.root, override, fetchImpl), override);
   assert.equal(urls.length, 2);
+  const target = path.basename(file, "-3.18.2.json");
+  const desktopFile = path.join(env.ZCODE_STORAGE_DIR, "v2/runtime/provider", target, "3.18.2",
+    "endpoint-78d7c3bef4024722642626fe3669a799", "zcode-builtin.json");
+  fs.mkdirSync(path.dirname(desktopFile), { recursive: true });
+  fs.writeFileSync(desktopFile, JSON.stringify(catalog(3, ["GLM-5.4"])));
+  assert.deepEqual(await resolveModelCatalog(f.root, env, fetchImpl), { source: "desktop", revision: 3, file: desktopFile });
+  assert.equal((await withModelCatalog(f.root, env, fetchImpl)).ZCODE_BUILTIN_PROVIDER_CONFIG_FILE, desktopFile);
+  fs.writeFileSync(desktopFile, JSON.stringify(catalog(1, ["GLM-5.3"])));
+  assert.equal((await resolveModelCatalog(f.root, env, fetchImpl)).source, "cache");
+  fs.writeFileSync(desktopFile, "invalid");
+  fs.unlinkSync(file);
+  const offline = async () => { throw Error("offline"); };
+  assert.equal((await resolveModelCatalog(f.root, env, offline)).source, "bundle");
+  fs.writeFileSync(desktopFile, JSON.stringify(catalog(3, ["GLM-5.4"])));
+  assert.equal((await withModelCatalog(f.root, env, offline)).ZCODE_BUILTIN_PROVIDER_CONFIG_FILE, desktopFile);
+  assert.equal((await resolveModelCatalog(f.root, override, offline)).source, "custom");
 });
 
 test("custom paths are authoritative; a missing override never causes another installation", async t => {
@@ -187,9 +203,14 @@ test("a restarted worker exposes an interrupted job with a retry instead of a pe
 test("the selected host's managed Desktop reaches chat/model/health even with a custom ACP binary", async t => {
   const f = fixture(t);
   f.installer.start({ signal: new AbortController().signal }); const result = await f.installer.wait();
-  const environment = nativeEnvironment(f.root, "", {}, "linux");
+  const plainNode = { versions: { node: "24" }, execPath: "/usr/bin/node" };
+  const appImage = { versions: { electron: "42", node: "24" }, execPath: "/tmp/.mount_bb/bb" };
+  const environment = nativeEnvironment(f.root, "", {}, "linux", plainNode);
   assert.equal(environment.ZCODE_NATIVE_ENTRY, result.entry);
-  assert.equal(environment.ZCODE_NODE, process.execPath);
+  assert.equal(environment.ZCODE_NODE, plainNode.execPath);
+  assert.equal(nativeEnvironment(f.root, "", {}, "linux", appImage).ZCODE_NODE, undefined);
+  assert.equal(nativeEnvironment(f.root, "", {}, "linux", { ...appImage, versions: {} }).ZCODE_NODE, undefined);
+  assert.equal(nativeEnvironment(f.root, "", { ZCODE_NODE: "/custom/node" }, "linux", plainNode).ZCODE_NODE, undefined);
   assert.equal(nativeEnvironment(f.root, "/explicit/missing.cjs", {}, "linux").ZCODE_NATIVE_ENTRY, "/explicit/missing.cjs");
   // The fixture pointer belongs to this test's actual platform for bridge resolution.
   if (process.platform === "linux") for (const method of ["model/list", "provider/health", "thread/start", "turn/start"]) {
@@ -208,9 +229,9 @@ test("settings installation and status are routed to the requested connected com
     providers: { register: () => ({ dispose() {} }) }, onDispose() {},
     sdk: {
       hosts: { list: async () => [{ id: "chosen", type: "persistent", status: "connected" }, { id: "offline", type: "persistent", status: "disconnected" }] },
-      providers: { models: async ({ hostId, preferCached }) => { calls.push({ method: "models", hostId, preferCached }); } },
+      providers: { models: async ({ hostId, preferCached }) => { calls.push({ method: "models", hostId, preferCached }); return { models: [{}], modelLoadError: null }; } },
     },
-    hosts: { experimental_client: ({ contract }) => ({ call: async (method, input, options) => { contract[method].input.parse(input); calls.push({ method, input, hostId: options.hostId }); return {}; } }) },
+    hosts: { experimental_client: ({ contract }) => ({ call: async (method, input, options) => { contract[method].input.parse(input); calls.push({ method, input, hostId: options.hostId }); return method === "catalogInfo" ? { source: "desktop", revision: 48 } : {}; } }) },
     rpc: { register: (_contract, callbacks) => { if (callbacks["zcode.install"]) handlers = callbacks; } },
   });
   await handlers["zcode.install"]({ hostId: "chosen" });
@@ -220,4 +241,9 @@ test("settings installation and status are routed to the requested connected com
   assert.equal(calls.length, 2);
   await handlers["zcode.refreshModels"]({ hostId: "chosen" });
   assert.deepEqual(calls.at(-1), { method: "models", hostId: "chosen", preferCached: false });
+  assert.deepEqual(await handlers["zcode.checkModels"]({ hostId: "chosen" }), { catalog: { source: "desktop", revision: 48 }, modelCount: 1 });
+  assert.deepEqual(calls.slice(-2), [
+    { method: "catalogInfo", input: { nativeEntry: "/custom/path.cjs" }, hostId: "chosen" },
+    { method: "models", hostId: "chosen", preferCached: false },
+  ]);
 });

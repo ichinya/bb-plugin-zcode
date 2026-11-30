@@ -99,12 +99,12 @@ export function desktopVersion(entry) {
 
 // Resolve on the selected host for chat, model discovery, usage and diagnostics.
 // An explicit path remains authoritative, including when that path is missing.
-export function nativeEnvironment(dataDir, override = "", env = process.env, platform = process.platform) {
+export function nativeEnvironment(dataDir, override = "", env = process.env, platform = process.platform, runtime = process) {
   const entry = override?.trim() || env.ZCODE_NATIVE_ENTRY || installedDesktop(dataDir, platform, env);
   return {
     ...(entry ? { ZCODE_NATIVE_ENTRY: entry } : {}),
-    // ACP 0.3.2 cannot select Linux Electron. BB already supplies a Node runtime;
-    // use it for the Linux CLI without installing Node or modifying ZCode files.
-    ...(platform === "linux" && !env.ZCODE_NODE ? { ZCODE_NODE: process.execPath } : {}),
+    // Electron hosts cannot serve as external Node runtimes for ACP.
+    ...(platform === "linux" && !env.ZCODE_NODE && !runtime.versions.electron &&
+      path.basename(runtime.execPath) === "node" ? { ZCODE_NODE: runtime.execPath } : {}),
   };
 }
