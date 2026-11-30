@@ -71,7 +71,7 @@ zcode-acp --help
 
 | Variable | Purpose |
 | --- | --- |
-| `ZCODE_NODE` | Explicit runtime override. Default: the selected ZCode bundle's runtime, then Node.js 24+ from the agent host PATH. `--node` takes precedence. |
+| `ZCODE_NODE` | Path to the executable that runs the ZCode CLI. On Linux with BB AppImage, set this to the Node.js executable if `node` is outside the BB host’s `PATH`. `--node` takes precedence. |
 | `ZCODE_NATIVE_ENTRY` | Absolute path to the installed `resources/glm/zcode.cjs` when automatic discovery fails. |
 | `ZCODE_STORAGE_DIR` | Explicit Desktop storage directory; otherwise `.zcode` under the configured data base/home is used. |
 | `ZCODE_DATA_BASE_DIR` | Base directory for the default `.zcode` storage location. |

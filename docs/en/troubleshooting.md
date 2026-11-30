@@ -2,7 +2,7 @@
 
 ## Linux AppImage closes the connection or a Desktop model is missing
 
-On the selected BB machine, ACP 0.3.3 needs a Node.js 24+ executable on PATH when BB runs under Electron. You can also set `ZCODE_NODE` to the absolute path of Node.js in the BB host environment. For a standalone ACP invocation, pass `--native-entry` with the extracted path to `resources/glm/zcode.cjs`.
+When BB runs from an AppImage, make `node` available on the selected BB machine’s `PATH`, or set `ZCODE_NODE` to the absolute path of the Node.js executable in the BB host environment. ZCode 4.0.0 has been verified with `/usr/bin/node` v22.23.5 on Debian 13.8. When running ACP directly, pass `--native-entry` with the extracted path to `resources/glm/zcode.cjs`.
 
 In the plugin settings select the machine and click **Check model access**. The result shows the catalog source and revision, and how many models BB can load for that account. The plugin compares the catalog shipped with the app, the Desktop catalog for the same version and platform, and its cached official download. An explicit `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` takes priority.
 

@@ -1,6 +1,6 @@
 # Installation
 
-Running the plugin requires BB 0.49+, signed-in ZCode Desktop and the Rust `zcode-acp` executable. ZCode's bundled runtime is selected automatically; a separate Node.js installation is optional. Windows also needs Windows PowerShell 5.1 for session ACLs. Building the plugin from source below uses Node.js 24+/npm; building the executable requires Rust.
+Running the plugin requires BB 0.49+, signed-in ZCode Desktop and the Rust `zcode-acp` executable. Windows and macOS can use the runtime bundled with ZCode. On Linux with BB AppImage, make `node` available on the BB host’s `PATH` or set `ZCODE_NODE` to its absolute path. Windows also needs Windows PowerShell 5.1 for session ACLs. Building the plugin from source below uses Node.js 24+/npm. Building the adapter requires Rust.
 
 ## 1. Install the plugin
 

@@ -2,7 +2,7 @@
 
 [zcode-acp](https://github.com/ichinya/zcode-acp) is a standalone **Rust executable**. It serves ACP over stdin/stdout and can be used by any compatible ACP client, without BB.
 
-The adapter launches the installed ZCode `resources/glm/zcode.cjs` through **ZCode's own Electron/Node runtime**. A separate Node.js installation is not needed for a recognized ZCode bundle. Windows session ACL protection uses Windows PowerShell 5.1.
+The adapter runs the installed ZCode CLI (`resources/glm/zcode.cjs`). Windows and macOS can use ZCode’s bundled Electron runtime. Linux uses Node.js. Windows also uses Windows PowerShell 5.1 to protect session directories.
 
 ## Build and install
 
@@ -49,7 +49,7 @@ Runtime selection, in priority order:
 
 1. Explicit `--node`, then `ZCODE_NODE`. An invalid override fails without switching to another runtime.
 2. The selected CLI's bundle, identified by `.node-bundle-meta.json` declaring `electron-node`: `ZCode.exe` on Windows, or the executable from the same app's `Contents/MacOS` on macOS.
-3. `node` from PATH for a standalone CLI without a recognized bundled runtime. This fallback requires Node.js 24+.
+3. ACP uses `node` from `PATH` on Linux or when it cannot find a bundled runtime. On Linux, if BB itself runs under a plain `node` executable, the plugin passes that executable to ACP.
 
 `ELECTRON_RUN_AS_NODE=1` is set only for the bundled Electron child process. An inherited Electron flag is removed for external Node; the parent environment is unchanged. Runtime failures after launch are not retried with another executable, and prompts are never resent automatically.
 
