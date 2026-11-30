@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import os from "node:os";
+import { createHash, randomUUID } from "node:crypto";
 import { desktopVersion } from "./zcode-installation.mjs";
 
 const refreshAfter = 60 * 60 * 1000;
@@ -39,11 +40,12 @@ async function readCatalog(file) {
   } catch { return null; }
 }
 
-async function refresh(file, bundled, version, platform, fetchImpl) {
+async function refresh(file, bundledRevision, version, platform, fetchImpl) {
   const fallback = await readCatalog(file);
-  const usable = fallback && fallback.value.revision >= bundled.revision;
-  if (usable && Date.now() - fallback.mtime < refreshAfter) return file;
-  if ((retryAt.get(file) ?? 0) > Date.now()) return usable ? file : null;
+  const usable = fallback && fallback.value.revision >= bundledRevision;
+  const cached = usable ? { file, source: "cache", revision: fallback.value.revision } : null;
+  if (usable && Date.now() - fallback.mtime < refreshAfter) return cached;
+  if ((retryAt.get(file) ?? 0) > Date.now()) return cached;
   let temporary;
   try {
     const signal = AbortSignal.timeout(3_000);
@@ -55,41 +57,58 @@ async function refresh(file, bundled, version, platform, fetchImpl) {
       throw new Error("Unrecognized ZCode catalog URL");
     }
     const catalog = await getJson(url, signal, fetchImpl);
-    if (!validCatalog(catalog) || catalog.revision < bundled.revision || (usable && catalog.revision < fallback.value.revision)) {
+    if (!validCatalog(catalog) || catalog.revision < bundledRevision || (usable && catalog.revision < fallback.value.revision)) {
       throw new Error("Incompatible ZCode catalog");
     }
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     temporary = `${file}-${randomUUID()}.tmp`;
     await fs.writeFile(temporary, JSON.stringify(catalog), { mode: 0o600, flag: "wx" });
     await fs.rename(temporary, file);
-    return file;
+    return { file, source: "cache", revision: catalog.revision };
   } catch {
     retryAt.set(file, Date.now() + retryAfter);
-    return usable ? file : null;
+    return cached;
   } finally {
     if (temporary) await fs.rm(temporary, { force: true }).catch(() => {});
   }
 }
 
-// Keep the catalog in plugin data. Both Rust entitlement checks and the
-// native ZCode registry receive the same file. Custom catalog overrides win.
-export async function withModelCatalog(dataDir, env, fetchImpl = fetch) {
-  if (!dataDir || !env.ZCODE_NATIVE_ENTRY || env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE || process.env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE) return env;
+// Desktop namespaces catalogs by endpoint, platform and app version.
+const endpointDirectory = "endpoint-" + createHash("sha256").update("https://zcode.z.ai").digest("hex").slice(0, 32);
+
+export async function resolveModelCatalog(dataDir, env, fetchImpl = fetch) {
+  const override = env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE || process.env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE;
+  if (override) return { file: override, source: "custom", revision: (await readCatalog(override))?.value.revision ?? null };
   const entry = env.ZCODE_NATIVE_ENTRY;
+  if (!entry) return null;
+  const bundledFile = path.join(path.dirname(path.dirname(entry)), "config/provider/zcode-builtin.json");
+  const bundled = await readCatalog(bundledFile);
+  let selected = bundled && { file: bundledFile, source: "bundle", revision: bundled.value.revision };
   const version = desktopVersion(entry);
-  if (!version) return env;
+  if (!version) return selected;
   const platform = process.platform === "win32" ? "windows" : process.platform;
   const arch = { x64: "x86_64", arm64: "aarch64" }[process.arch] ?? process.arch;
-  const target = `${platform}-${arch}`;
-  const bundledPath = path.join(path.dirname(path.dirname(entry)), "config/provider/zcode-builtin.json");
-  const bundled = await readCatalog(bundledPath);
-  if (!bundled) return env;
-  const file = path.join(dataDir, "zcode/catalog", `${target}-${version}.json`);
+  const target = platform + "-" + arch;
+  const storage = env.ZCODE_STORAGE_DIR || process.env.ZCODE_STORAGE_DIR ||
+    path.join(env.ZCODE_DATA_BASE_DIR || process.env.ZCODE_DATA_BASE_DIR || os.homedir(), ".zcode");
+  const desktopFile = path.join(storage, "v2/runtime/provider", target, version, endpointDirectory, "zcode-builtin.json");
+  const desktop = await readCatalog(desktopFile);
+  if (desktop && (!selected || desktop.value.revision >= selected.revision)) {
+    selected = { file: desktopFile, source: "desktop", revision: desktop.value.revision };
+  }
+  if (!dataDir) return selected;
+  const file = path.join(dataDir, "zcode/catalog", target + "-" + version + ".json");
   let task = pending.get(file);
   if (!task) {
-    task = refresh(file, bundled.value, version, target, fetchImpl).finally(() => pending.delete(file));
+    task = refresh(file, bundled?.value.revision ?? 0, version, target, fetchImpl).finally(() => pending.delete(file));
     pending.set(file, task);
   }
-  const catalog = await task;
-  return catalog ? { ...env, ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: catalog } : env;
+  const cached = await task;
+  return cached && (!selected || cached.revision > selected.revision) ? cached : selected;
+}
+
+export async function withModelCatalog(dataDir, env, fetchImpl = fetch) {
+  if (env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE || process.env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE) return env;
+  const catalog = await resolveModelCatalog(dataDir, env, fetchImpl);
+  return catalog ? { ...env, ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: catalog.file } : env;
 }

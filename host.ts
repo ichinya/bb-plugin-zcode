@@ -98,7 +98,7 @@ export const experimental_providerBridge = experimental_defineProviderBridge({
       }
       if (catalogMethods.has(request?.method)) await ensureRustAcp(request.params?.providerOptions ?? request.params?.options?.providerOptions);
       const resolvedLine = resolveBridgeLine(line, dataDir);
-      if (!catalogMethods.has(request?.method)) { acp.handleLine(resolvedLine); return; }
+      if (!catalogMethods.has(request?.method) && request?.method !== "provider/health") { acp.handleLine(resolvedLine); return; }
       const resolved = JSON.parse(resolvedLine);
       const spec = (resolved.params?.providerOptions ?? resolved.params?.options?.providerOptions)?.acpLaunchSpec;
       if (spec?.env) spec.env = await withModelCatalog(dataDir, spec.env);

@@ -21,17 +21,24 @@ export const acpStatus = z.object({
   releaseError: z.string().nullable(),
   releasesUrl: z.string(),
 });
+const catalogInfo = z.object({
+  source: z.enum(["custom", "desktop", "cache", "bundle"]),
+  revision: z.number().int().nonnegative().nullable(),
+}).nullable();
+export const modelCheck = z.object({ catalog: catalogInfo, modelCount: z.number().int().nonnegative().nullable() });
 export const acpRpcContract = defineRpcContract({
   "acp.hosts": { input: z.object({}), output: z.object({ hosts: z.array(z.object({ id: hostId, name: z.string(), connected: z.boolean() })) }) },
   "acp.status": { input: z.object({ hostId, refresh: z.boolean() }), output: acpStatus },
   "zcode.install": { input: z.object({ hostId, upgrade: z.boolean().optional() }), output: desktopInstallation },
   "zcode.installStatus": { input: z.object({ hostId, refresh: z.boolean().optional() }), output: desktopStatus },
+  "zcode.checkModels": { input: z.object({ hostId }), output: modelCheck },
   "zcode.refreshModels": { input: z.object({ hostId }), output: z.object({ ok: z.literal(true) }) },
   "acp.install": { input: z.object({ hostId }), output: installation },
   "acp.useManaged": { input: z.object({ hostId }), output: z.object({ ok: z.literal(true) }) },
 });
 export const acpHostContract = defineRpcContract({
   acpStatus: { input: z.object({ acpCommand: z.string(), refresh: z.boolean() }), output: acpStatus },
+  catalogInfo: { input: z.object({ nativeEntry: z.string() }), output: catalogInfo },
   desktopInstall: { input: z.object({ nativeEntry: z.string(), upgrade: z.boolean().optional() }), output: desktopInstallation },
   desktopInstallStatus: { input: z.object({ nativeEntry: z.string(), refresh: z.boolean().optional() }), output: desktopStatus },
   acpInstall: { input: z.object({}), output: installation },
