@@ -2,6 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+
+// Electron's fs treats app.asar as a directory. Its header needs raw file I/O.
+const archiveFs = process.versions.electron ? createRequire(import.meta.url)("original-fs") : fs;
 
 export function desktopCandidates(platform = process.platform, env = process.env, home = os.homedir()) {
   if (platform === "win32") return [
@@ -38,7 +42,7 @@ function readAsarBytes(file, length, position) {
   const bytes = Buffer.alloc(length);
   let offset = 0;
   while (offset < length) {
-    const count = fs.readSync(file, bytes, offset, Math.min(length - offset, 1024 * 1024), position + offset);
+    const count = archiveFs.readSync(file, bytes, offset, Math.min(length - offset, 1024 * 1024), position + offset);
     if (!count) throw new Error("Truncated ZCode package metadata");
     offset += count;
   }
@@ -47,7 +51,7 @@ function readAsarBytes(file, length, position) {
 
 function packedVersion(resources) {
   try {
-    const file = fs.openSync(path.join(resources, "app.asar"), "r");
+    const file = archiveFs.openSync(path.join(resources, "app.asar"), "r");
     try {
       const prefix = readAsarBytes(file, 16, 0);
       const size = prefix.readUInt32LE(12), data = 8 + prefix.readUInt32LE(4);
@@ -59,7 +63,7 @@ function packedVersion(resources) {
       const content = readAsarBytes(file, length, data + offset);
       const version = JSON.parse(content.toString("utf8")).version;
       return desktopVersionPattern.test(version) ? version : null;
-    } finally { fs.closeSync(file); }
+    } finally { archiveFs.closeSync(file); }
   } catch { return null; }
 }
 
