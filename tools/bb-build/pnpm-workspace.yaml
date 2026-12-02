@@ -1,0 +1,5 @@
+# BB resolves these pinned esbuild and Tailwind packages from its own directory.
+nodeLinker: hoisted
+overrides:
+  # With its build tools installed locally, BB can skip its bundled npm downloader.
+  bb-app>npm: '-'
