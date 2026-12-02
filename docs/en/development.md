@@ -9,6 +9,8 @@ npm ci
 npm run verify
 ```
 
+`npm run build` installs the official BB builder and its pinned esbuild and Tailwind packages from `tools/bb-build/pnpm-lock.yaml`. The local toolchain lets BB build without downloading or installing its private copy of npm. When upgrading BB, match the four tool versions in `tools/bb-build/package.json` to BB's `PLUGIN_TOOLCHAIN_PINS`.
+
 This typechecks, checks the Rust adapter's runtime contract, builds BB bundles and runs CLI/ACP, installer, quota and release-policy tests. Fixtures do not send model requests. Both `npm test` and the cross-platform CI contract use the focused suite in `npm run verify`.
 
 The `CI` workflow runs on Linux, Windows and macOS with Node 24 and pinned BB CLI 0.49.0. It checks out the public Rust adapter at commit `8715b9a` (0.3.3), builds it with `cargo build --release --locked` and passes its path through `ZCODE_ACP_BIN`. The adapter is not an npm dependency. No module deploy key is required; fork pull requests can run the same checks.
