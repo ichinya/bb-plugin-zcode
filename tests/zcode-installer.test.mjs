@@ -225,6 +225,7 @@ test("the selected host's managed Desktop reaches chat/model/health even with a 
 test("settings installation and status are routed to the requested connected computer", async () => {
   let handlers; const calls = [];
   await plugin({
+    events: { on() {} },
     settings: { define: () => ({ get: async () => ({ nativeEntry: "/custom/path.cjs" }), onChange() {} }) },
     providers: { register: () => ({ dispose() {} }) }, onDispose() {},
     sdk: {

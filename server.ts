@@ -2,6 +2,7 @@ import type { BbPluginApi, JsonValue } from "@get-bb/plugin-sdk";
 import registerUsageSource from "./usage/server.js";
 import { acpRpcContract } from "./acp-contract.js";
 import { hostContract } from "./contract.js";
+import { registerQuotaRetry } from "./quota-retry.js";
 export { rpcContract } from "./contract.js";
 export { registerUsageSource };
 export const ZCODE_CLI_PROVIDER_ID = "acp-zcode-cli";
@@ -55,6 +56,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     });
   };
   register(await settings.get());
+  registerQuotaRetry(bb, ZCODE_CLI_PROVIDER_ID, () => settings.get());
   settings.onChange(values => register(values));
   bb.onDispose(() => registered?.dispose());
   const host = bb.hosts.experimental_client({ contract: hostContract });
