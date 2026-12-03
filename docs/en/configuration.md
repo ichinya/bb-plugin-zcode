@@ -8,7 +8,7 @@ Open the model picker in a new BB thread and select **ZCode CLI**. The provider 
 
 ## Resume after a quota reset
 
-When a prompt exhausts the five-hour or weekly Coding Plan quota, the plugin checks the reset time on the chat's machine. BB queues a continuation that you can cancel from the chat. The queue survives a BB restart. Between 5 and 15 seconds after the reset, BB continues accepted input or resends input the provider never accepted. This requires an ACP build that identifies the exhausted window. An unknown reset time leaves the turn available for manual retry. Each request can retry automatically up to four times.
+When a prompt exhausts the five-hour or weekly Coding Plan quota, the plugin checks the reset time on the chat's machine. BB queues a continuation that you can cancel from the chat. The queue survives a BB restart. Between 5 and 15 seconds after the reset, BB continues accepted input or resends input the provider never accepted. Automatic continuation requires zcode-acp 0.3.4 or later. An unknown reset time leaves the turn available for manual retry. Each request can retry automatically up to four times.
 
 ## Choose the source before the model
 
