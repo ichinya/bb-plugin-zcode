@@ -9,6 +9,7 @@ import host from "../dist/host.js";
 test("the plugin forwards its current path to the CLI provider, including model discovery, without freezing registration", async () => {
   let value = "", acp = "", schema, change, declaration, disposed = 0;
   await plugin({
+    events: { on() {} },
     settings: { define: definitions => { schema = definitions; return { get: async () => ({ nativeEntry: value, acpCommand: acp }), onChange: fn => { change = fn; } }; } },
     providers: { register(d) { declaration = d; return { dispose() { disposed++; } }; } },
     hosts: { experimental_client: () => ({ call: () => { throw new Error("No host discovery at plugin load"); } }) },
@@ -72,6 +73,7 @@ test("ACP settings target the selected host and activate a managed binary only o
   let values = { acpCommand: "custom-acp", nativeEntry: "" }, callbacks = {}, changed, writes = 0;
   const calls = [];
   await plugin({
+    events: { on() {} },
     settings: { define: () => ({ get: async () => values, onChange: cb => { changed = cb; }, experimental_set: async patch => { writes++; values = { ...values, ...patch }; changed(values); return values; } }) },
     providers: { register: () => ({ dispose() {} }) },
     hosts: { experimental_client: ({ contract }) => ({ call: async (method, input, options) => {
