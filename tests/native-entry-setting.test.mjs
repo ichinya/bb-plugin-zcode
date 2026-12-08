@@ -63,7 +63,7 @@ test("inventory and quota requests use the latest configured path on the target 
     hosts: { experimental_client: ({ contract }) => ({ call: async (method, input, options) => {
       contract[method].input.parse(input);
       calls.push({ method, input, hostId: options.hostId });
-      return method === "inventory" ? { installed: true } : {};
+      return method === "inventory" ? { installed: true } : { accountKey: null, observedAt: 1, usage: { status: "ok", accountEmail: null, planLabel: null, windows: [] } };
     } }) },
     sdk: { hosts: { list: async () => [{ id: "host-one", name: "Desktop", type: "local", status: "connected" }] } },
     rpc: { register: (_, callbacks) => { handlers = callbacks; } }, onDispose() {},

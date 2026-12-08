@@ -1,6 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { hostContract } from "../contract.js";
 import { rpcContract, resourceIdentity, LIST, GET } from "./contract.js";
+import { USAGE_PROVIDER, presentUsage } from "./presentation.mjs";
 export { rpcContract } from "./contract.js";
 
 // Quota sources contribute usage rows without adding selectable chat agents.
@@ -23,7 +24,7 @@ export default function registerUsageSource(bb: BbPluginApi, readNativeEntry: ()
         if (!known.has(machine.id)) continue;
         for (const plan of ["coding", "start"] as const) {
           const label = plan === "coding" ? "ZCode Coding Plan" : "ZCode Start Plan";
-          resources.push({ id: JSON.stringify([machine.id, plan]), providerId: label, label, accountKey: null,
+          resources.push({ id: JSON.stringify([machine.id, plan]), providerId: USAGE_PROVIDER, label, accountKey: null,
             scope: { kind: "host" as const, hostId: machine.id, hostName: machine.name } });
         }
       }
@@ -36,7 +37,8 @@ export default function registerUsageSource(bb: BbPluginApi, readNativeEntry: ()
       if (!known.has(hostId)) throw new Error("ZCode usage resource no longer exists");
       const nativeEntry = (await readNativeEntry()).trim();
       const acpCommand = (await readAcpCommand()).trim();
-      return host.call("collect", { plan, refresh, ...(nativeEntry ? { nativeEntry } : {}), ...(acpCommand ? { acpCommand } : {}) }, { hostId, signal: AbortSignal.timeout(60_000) });
+      const result = await host.call("collect", { plan, refresh, ...(nativeEntry ? { nativeEntry } : {}), ...(acpCommand ? { acpCommand } : {}) }, { hostId, signal: AbortSignal.timeout(60_000) });
+      return presentUsage(plan, result);
     },
   }, { experimental_discoverable: true, experimental_description: "Independent host-local ZCode Coding Plan and Start Plan quota resources." });
   bb.onDispose(() => known.clear());

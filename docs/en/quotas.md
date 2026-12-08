@@ -1,6 +1,6 @@
 # Plan quotas
 
-Open **Provider usage** in BB's sidebar footer. Select the machine running ZCode, then **All** or an individual ZCode source.
+Open **Provider usage** in BB's sidebar footer. Select the machine running ZCode, then **All** or the **ZCode** tab. Both plans share one icon while retaining separate quota rows.
 
 <figure class="screenshot narrow">
 
@@ -18,6 +18,10 @@ Open **Provider usage** in BB's sidebar footer. Select the machine running ZCode
 
 Only the windows actually returned by the service appear. A missing weekly window is not calculated from another limit.
 
+The Start Plan row is hidden when the service confirms no active balance or all
+available balances are zero. It returns after a quota refresh when a balance
+becomes available. A failed check is not treated as a zero balance.
+
 ## Refresh and stale data
 
 Listing sources reads local metadata. Fetching one source contacts only its plan. Normal reads can reuse a 60-second in-memory cache; **Reload provider usage** requests a fresh result. Switching the saved Desktop account invalidates the cache.
@@ -26,6 +30,6 @@ On a failed refresh, the previous successful observation can remain visible with
 
 ## Authorization
 
-Credentials stay on the selected machine and come from ZCode Desktop. Quota collection does not start an ACP turn, send a model prompt, claim a promotion, switch plans or refresh the Desktop login. Reconnect expired authorization in Desktop.
+Credentials stay on the selected machine and come from the active plugin profile or ZCode Desktop. Quota collection does not start an ACP turn, send a model prompt, claim a promotion, switch plans or refresh the Desktop login. Renew plugin profiles in **Accounts and sign-in**; Desktop's own sign-in is managed in Desktop.
 
 The former separate `zcode-usage` plugin is unnecessary. Verify both new rows before removing an old installation.

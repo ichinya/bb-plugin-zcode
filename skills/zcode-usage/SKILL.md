@@ -4,7 +4,9 @@ description: Inspect Coding Plan and Start Plan quotas shown in BB's provider us
 ---
 
 Open BB's usage panel and select the machine running ZCode. This plugin supplies
-separate ZCode Coding Plan and ZCode Start Plan resources through the public
+one ZCode tab for Coding Plan and Start Plan. Start is hidden when its confirmed
+balance is empty and returns on refresh when tokens are available. Each plan is
+refreshed independently through the public
 provider-usage.v1 source RPC contract. The panel's Refresh button requests fresh
 quota for the selected rows. `bb settings usage --machine <id> --refresh --json`
 also requests these rows through the normal panel API.
