@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
+import https from "node:https";
+import tls from "node:tls";
 import { compareDesktopVersions, desktopCandidates, desktopVersion, installedDesktop } from "./zcode-installation.mjs";
 
 const MANIFEST = "https://zcode.z.ai/api/v1/releases/electron/manifest";
@@ -13,6 +15,25 @@ const targetFor = (platform, arch) => ({ win32: "windows", darwin: "macos", linu
 const suffixFor = platform => ({ win32: ".exe", darwin: ".zip", linux: ".AppImage" }[platform]);
 
 function fail(code) { throw new Error(code); }
+const chainErrors = new Set(["SELF_SIGNED_CERT_IN_CHAIN", "DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"]);
+
+// The BB maintenance process can use Node's bundled roots even when Windows
+// already trusts the issuer. Scope the additional roots to this request.
+async function fetchPackage(url, options) {
+  try { return await fetch(url, options); }
+  catch (error) {
+    if (process.platform !== "win32" || !chainErrors.has(error.cause?.code) || !tls.getCACertificates) throw error;
+    const ca = [...new Set([...tls.getCACertificates("default"), ...tls.getCACertificates("system")])];
+    return new Promise((resolve, reject) => {
+      https.get(url, { signal: options.signal, ca, rejectUnauthorized: true }, response => {
+        const ok = response.statusCode >= 200 && response.statusCode < 300;
+        if (!ok) response.destroy();
+        resolve({ ok, body: response });
+      }).on("error", reject);
+    });
+  }
+}
+
 export function parseDesktopManifest(text, platform, arch) {
   const head = text.split(/^releaseNotes:/m)[0];
   const version = /^version: (\d+\.\d+\.\d+)\r?$/m.exec(head)?.[1];
@@ -39,7 +60,7 @@ export function runDesktopInstaller(command, args, options = {}) {
   });
 }
 
-export function createDesktopInstaller({ dataDir, platform = process.platform, arch = process.arch, fetchImpl = fetch, run = runDesktopInstaller, env = process.env }) {
+export function createDesktopInstaller({ dataDir, platform = process.platform, arch = process.arch, fetchImpl = fetchPackage, run = runDesktopInstaller, env = process.env }) {
   const root = path.join(dataDir, "zcode");
   const stateFile = path.join(root, "install.json");
   const lockFile = path.join(root, "install.lock");
@@ -87,7 +108,13 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
   async function response(url, signal) {
     const u = new URL(url);
     if (u.protocol !== "https:" || ![new URL(MANIFEST).origin, CDN].includes(u.origin)) fail("download_failed");
-    const result = await fetchImpl(u.href, { signal, redirect: "error" });
+    let result;
+    try { result = await fetchImpl(u.href, { signal, redirect: "error" }); }
+    catch (error) {
+      signal.throwIfAborted();
+      const code = error.cause?.code ?? error.code;
+      fail(chainErrors.has(code) || /^(CERT_|ERR_TLS_CERT_)/.test(code) ? "certificate_error" : "download_failed");
+    }
     if (!result.ok || !result.body) fail("download_failed");
     return result;
   }
@@ -119,7 +146,9 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
       if (!releaseChecks.has(file)) releaseChecks.set(file, (async () => {
         let result;
         try { result = { latest: (await release(AbortSignal.timeout(8_000), preview)).version, error: null }; }
-        catch { result = { latest: metadata.latest || null, error: "release_unavailable" }; }
+        catch (error) {
+          result = { latest: metadata.latest || null, error: error.message === "certificate_error" ? error.message : "release_unavailable" };
+        }
         result = { ...result, checkedAt: Date.now(), target };
         let temp;
         try {
@@ -210,7 +239,7 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
       try { fs.rmSync(archive, { force: true }); } catch { /* retry cleanup later */ }
       update({ phase: "installed", entry });
     } catch (error) {
-      const codes = ["release_unavailable", "invalid_manifest", "download_failed", "invalid_download", "checksum_mismatch", "unsupported_platform", "installation_failed", "installation_not_found", "custom_path_missing", "custom_path_update", "installation_version_mismatch"];
+      const codes = ["release_unavailable", "invalid_manifest", "download_failed", "certificate_error", "invalid_download", "checksum_mismatch", "unsupported_platform", "installation_failed", "installation_not_found", "custom_path_missing", "custom_path_update", "installation_version_mismatch"];
       update({ phase: "failed", error: signal.aborted ? "interrupted" : codes.includes(error?.message) ? error.message : "installation_failed" });
     } finally {
       // Only remove a fresh staging directory created by this operation.

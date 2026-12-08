@@ -21,13 +21,13 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     acpCommand: {
       type: "string",
       label: "ACP executable / Исполняемый файл ACP",
-      description: "Optional Rust zcode-acp override. Empty: installed below, then PATH. / Необязательный путь к Rust zcode-acp. Пусто: установленный ниже ACP, затем PATH.",
+      description: "Optional for all computers. Leave empty for automatic setup. / Для всех компьютеров. Оставьте пустым для автоматической настройки.",
       default: "",
     },
     nativeEntry: {
       type: "string",
       label: "ZCode CLI path / Путь к CLI ZCode",
-      description: "Full path to resources/glm/zcode.cjs on the agent machine. Leave empty for automatic discovery. / Полный путь к resources/glm/zcode.cjs на машине агента. Пусто — автоматический поиск.",
+      description: "Optional for all computers. Set only for a custom resources/glm/zcode.cjs. / Для всех компьютеров. Укажите только при нестандартном пути к resources/glm/zcode.cjs.",
       default: "",
     },
   });

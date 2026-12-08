@@ -9,9 +9,10 @@ const copy = {
     current: "Установленная версия", latest: "Стабильная версия", unknown: "Не определена",
     update: "Обновить ZCode", check: "Проверить обновления", checking: "Проверка…", available: "Найдено обновление ZCode",
     releaseError: "Не удалось проверить последнюю версию ZCode.", manual: "Обновите эту установку вручную.", downloads: "Официальные загрузки",
-    note: "Официальный пакет будет скачан и установлен на выбранном компьютере BB. Существующая установка используется без переустановки.",
+    note: "BB использует встроенный CLI этого приложения для общения с моделями.",
     phases: { idle: "", resolving: "Поиск официального пакета…", downloading: "Скачивание ZCode…", verifying: "Проверка SHA-512…", installing: "Установка ZCode…", installed: "ZCode установлен", failed: "Не удалось установить ZCode" },
     errors: {
+      certificate_error: "Не удалось проверить сертификат сервера обновлений ZCode. Проверьте системные сертификаты на выбранном компьютере.",
       custom_path_update: "Эта установка ZCode обновляется вручную.",
       installation_version_mismatch: "Версия установленного ZCode не совпала с версией официального пакета.",
       release_unavailable: "Не найден официальный пакет для этой платформы.", invalid_manifest: "Не удалось проверить данные официального пакета.", download_failed: "Не удалось скачать пакет. Проверьте доступ к zcode.z.ai и cdn-zcode.z.ai на выбранной машине.",
@@ -25,9 +26,10 @@ const copy = {
     current: "Installed version", latest: "Stable version", unknown: "Unknown",
     update: "Update ZCode", check: "Check for updates", checking: "Checking…", available: "ZCode update available",
     releaseError: "Could not check the latest ZCode version.", manual: "Update this installation manually.", downloads: "Official downloads",
-    note: "Downloads and installs the official package on the selected BB computer. An existing installation is reused.",
+    note: "BB uses the CLI included with this application to talk to models.",
     phases: { idle: "", resolving: "Finding the official package…", downloading: "Downloading ZCode…", verifying: "Verifying SHA-512…", installing: "Installing ZCode…", installed: "ZCode installed", failed: "Could not install ZCode" },
     errors: {
+      certificate_error: "Could not verify the ZCode update server certificate. Check the trusted certificates on the selected computer.",
       custom_path_update: "This ZCode installation is updated manually.",
       installation_version_mismatch: "The installed ZCode version does not match the official package.",
       release_unavailable: "No official package found for this platform.", invalid_manifest: "Could not verify official package metadata.", download_failed: "Download failed. Check access to zcode.z.ai and cdn-zcode.z.ai on the selected computer.",
@@ -96,21 +98,24 @@ export function DesktopInstall({ hostId, language, onInstalled }: { hostId: stri
   }
   const busy = starting || Boolean(active(status));
   return <section className="flex min-w-0 flex-col gap-2 rounded-md border p-3" aria-label={text.title} aria-busy={busy || checking}>
-    <strong>{text.title}</strong>
+    <h3 className="font-semibold">{text.title}</h3>
     <p className="text-muted-foreground">{text.note}</p>
-    {status && <p>{text.current} · {status.currentVersion ?? text.unknown} <span className="text-muted-foreground"> / {text.latest} · {status.latestVersion ?? text.unknown}</span></p>}
+    {status && <p>{text.current} · {status.currentVersion ?? (status.currentEntry ? text.unknown : language === "ru" ? "не установлено" : "not installed")} <span className="text-muted-foreground"> / {text.latest} · {status.latestVersion ?? text.unknown}</span></p>}
     {status?.updateAvailable && !busy && <p role="status">{text.available} · {status.latestVersion}{!status.canUpdate && <>. {text.manual} <a className="underline" href="https://zcode.z.ai/en/docs/install" target="_blank" rel="noreferrer">{text.downloads}</a></>}</p>}
-    {status?.previewVersion && <p role="status">{language === "ru" ? "Доступна предварительная версия" : "Preview available"} · {status.previewVersion}</p>}
-    {status?.previewError && <p>{language === "ru" ? "Не удалось проверить канал Preview." : "Could not check the preview channel."}</p>}
     <div className="flex flex-wrap gap-2">
-      {status?.previewVersion && (!status.currentEntry || status.canUpdate) && <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={busy || checking} onClick={() => void install(Boolean(status.currentEntry), true)}>{language === "ru" ? "Установить Preview" : "Install preview"} · {status.previewVersion}</button>}
       {status && !status.currentEntry && <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={!hostId || busy || checking} onClick={() => void install(false)}>{status.phase === "failed" ? text.retry : text.install}</button>}
       {status?.updateAvailable && status.canUpdate && <button className="rounded-md border px-3 py-1.5 font-medium disabled:opacity-50" disabled={busy || checking} onClick={() => void install(true)}>{text.update}</button>}
       <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={!hostId || busy || checking} onClick={() => { setChecking(true); void refreshStatus.current(true); }}>{checking ? text.checking : text.check}</button>
     </div>
-    {status && status.phase !== "idle" && <p role="status">{text.phases[status.phase]}{status.version ? ` · ${status.version}` : ""}{status.total > 0 && active(status) ? ` · ${Math.floor(status.downloaded / 1048576)} / ${Math.ceil(status.total / 1048576)} MB` : ""}</p>}
-    {status?.currentEntry && <code className="break-all text-xs text-muted-foreground">{status.currentEntry}</code>}
-    {status?.releaseError && <p className="text-muted-foreground">{text.releaseError}</p>}
+    {status && status.phase !== "idle" && status.phase !== "installed" && <p role="status">{text.phases[status.phase]}{status.version ? ` · ${status.version}` : ""}{status.total > 0 && active(status) ? ` · ${Math.floor(status.downloaded / 1048576)} / ${Math.ceil(status.total / 1048576)} MB` : ""}</p>}
+    {status?.currentEntry && <details><summary className="cursor-pointer">{language === "ru" ? "Путь к CLI" : "CLI path"}</summary><code className="break-all text-xs text-muted-foreground">{status.currentEntry}</code></details>}
+    {(status?.previewVersion || status?.previewError) && <details><summary className="cursor-pointer">{language === "ru" ? "Предварительная версия" : "Preview release"}{status.previewVersion && ` · ${status.previewVersion}`}</summary>
+      <div className="mt-2 flex flex-col items-start gap-2">
+    {status?.previewError && <p>{language === "ru" ? "Не удалось проверить канал Preview." : "Could not check the preview channel."}</p>}
+      {status?.previewVersion && (!status.currentEntry || status.canUpdate) && <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={busy || checking} onClick={() => void install(Boolean(status.currentEntry), true)}>{language === "ru" ? "Установить Preview" : "Install preview"} · {status.previewVersion}</button>}
+      </div>
+    </details>}
+    {status?.releaseError && <p className="text-muted-foreground">{status.releaseError === "certificate_error" ? text.errors.certificate_error : text.releaseError}</p>}
     {(error || status?.error) && <p role="alert" className="text-destructive">{text.errors[(error ? "connection" : status?.error) as keyof typeof text.errors] ?? text.errors.installation_failed}</p>}
   </section>;
 }

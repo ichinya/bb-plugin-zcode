@@ -65,30 +65,41 @@ export function AccountSettings({ hostId, language, acpCommand, nativeEntry, onC
     finally { if (request === sequence.current) setBusy(false); }
   }
   const button = "rounded-md border px-3 py-1.5 disabled:opacity-50";
-  const disabled = busy || waiting || !hostId;
+  const disabled = busy || waiting || !hostId || !data;
   const selected = data?.profiles.find(p => p.id === data.active);
   const connected = Boolean((selected && selected.authorization === "saved") || (data?.active === "desktop" && data.desktop === "connected"));
   return <section className="flex min-w-0 flex-col gap-3 rounded-md border p-3" aria-label={text.title} aria-busy={busy}>
-    <strong>{text.title}</strong>
+    <h3 className="font-semibold">{text.title}</h3>
     {!data && !error && <p>{text.loading}</p>}
-    <p role="status">{selected?.authorization === "expired" ? text.expiredProfile : selected?.authorization === "unavailable" ? text.unavailableProfile : connected ? `${text.active}: ${selected ? selected.label || selected.email || selected.family : text.desktop}` : text.none}</p>
-    {data?.desktop === "connected" && <div className="flex min-w-0 flex-col gap-2">
-      <strong>{text.desktop}</strong><p className="text-muted-foreground">{text.desktopNote}</p>
-      {data.active !== "desktop" && <button className={`${button} self-start`} disabled={disabled} onClick={() => void action(() => rpc.call("auth.activate", { hostId, accountId: "desktop" }))}>{text.use}</button>}
-    </div>}
-    {data?.profiles.map(profile => <div key={profile.id} className="flex min-w-0 flex-col gap-2 border-t pt-2">
-      <strong className="break-words">{profile.label || profile.email || profile.name} · {profile.family === "zai" ? "Z.ai" : "BigModel"}{data.active === profile.id ? ` · ${text.active}` : ""}</strong>
-      {profile.authorization === "expired" && <p role="status" className="text-destructive">{text.expiredProfile}</p>}{profile.authorization === "saved" && profile.expiresAt && <p className="text-muted-foreground">{text.validUntil} {new Date(profile.expiresAt).toLocaleString(language)}</p>}{profile.email && profile.email !== profile.label && <p className="break-all text-muted-foreground">{profile.email}</p>}
-      <div className="flex flex-wrap gap-2">
-        {data.active !== profile.id && <button className={button} disabled={disabled} onClick={() => void action(() => rpc.call("auth.activate", { hostId, accountId: profile.id }))}>{text.use}</button>}
-        <button className={button} disabled={disabled} onClick={() => void action(() => rpc.call("auth.start", { hostId, family: profile.family, accountId: profile.id, label: profile.label }), false)}>{text.again}</button>
-        <button className={button} disabled={disabled} onClick={() => void action(() => rpc.call("auth.delete", { hostId, accountId: profile.id }))}>{text.remove}</button>
+    {data && <p role="status">{selected?.authorization === "expired" ? text.expiredProfile : selected?.authorization === "unavailable" ? text.unavailableProfile : connected ? `${text.active}: ${selected ? selected.label || selected.email || selected.family : text.desktop}` : text.none}</p>}
+    {data && (data.desktop === "connected" || data.profiles.length > 0) && <details>
+      <summary className="cursor-pointer">{language === "ru" ? "Управление аккаунтами" : "Manage accounts"}</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        {data?.desktop === "connected" && <div className="flex min-w-0 flex-col gap-2">
+          <strong>{text.desktop}</strong><p className="text-muted-foreground">{text.desktopNote}</p>
+          {data.active !== "desktop" && <button className={`${button} self-start`} disabled={disabled} onClick={() => void action(() => rpc.call("auth.activate", { hostId, accountId: "desktop" }))}>{text.use}</button>}
+        </div>}
+        {data?.profiles.map(profile => <div key={profile.id} className="flex min-w-0 flex-col gap-2 border-t pt-2">
+          <strong className="break-words">{profile.label || profile.email || profile.name} · {profile.family === "zai" ? "Z.ai" : "BigModel"}{data.active === profile.id ? ` · ${text.active}` : ""}</strong>
+          {profile.authorization === "expired" && <p role="status" className="text-destructive">{text.expiredProfile}</p>}{profile.authorization === "saved" && profile.expiresAt && <p className="text-muted-foreground">{text.validUntil} {new Date(profile.expiresAt).toLocaleString(language)}</p>}{profile.email && profile.email !== profile.label && <p className="break-all text-muted-foreground">{profile.email}</p>}
+          <div className="flex flex-wrap gap-2">
+            {data.active !== profile.id && <button className={button} disabled={disabled} onClick={() => void action(() => rpc.call("auth.activate", { hostId, accountId: profile.id }))}>{text.use}</button>}
+            <button className={button} disabled={disabled} onClick={() => void action(() => rpc.call("auth.start", { hostId, family: profile.family, accountId: profile.id, label: profile.label }), false)}>{text.again}</button>
+            <button className={button} disabled={disabled} onClick={() => void action(() => rpc.call("auth.delete", { hostId, accountId: profile.id }))}>{text.remove}</button>
+          </div>
+        </div>)}
+        {connected && <button className={`${button} self-start`} disabled={disabled} onClick={() => void action(() => rpc.call("auth.activate", { hostId, accountId: null }))}>{text.disconnect}</button>}
+      <p className="text-muted-foreground">{text.note}</p>
       </div>
-    </div>)}
-    {connected && <button className={`${button} self-start`} disabled={disabled} onClick={() => void action(() => rpc.call("auth.activate", { hostId, accountId: null }))}>{text.disconnect}</button>}
+    </details>}
     <div className="flex flex-col gap-2 border-t pt-2">
-      <label className="flex flex-wrap items-center gap-2">{text.family}<select aria-label={text.family} className="rounded border bg-background px-2 py-1" disabled={disabled} value={family} onChange={event => setFamily(event.target.value as "zai" | "bigmodel")}><option value="zai">Z.ai</option><option value="bigmodel">BigModel</option></select></label>
-      <label className="flex flex-col gap-1">{text.label}<input className="min-w-0 rounded border bg-background px-2 py-1" maxLength={80} value={label} disabled={disabled} onChange={event => setLabel(event.target.value)} /></label>
+      <details>
+        <summary className="cursor-pointer text-muted-foreground">{language === "ru" ? "Параметры входа" : "Sign-in options"} · {family === "zai" ? "Z.ai" : "BigModel"}</summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <label className="flex flex-wrap items-center gap-2">{text.family}<select aria-label={text.family} className="rounded border bg-background px-2 py-1" disabled={disabled} value={family} onChange={event => setFamily(event.target.value as "zai" | "bigmodel")}><option value="zai">Z.ai</option><option value="bigmodel">BigModel</option></select></label>
+          <label className="flex flex-col gap-1">{text.label}<input className="min-w-0 rounded border bg-background px-2 py-1" maxLength={80} value={label} disabled={disabled} onChange={event => setLabel(event.target.value)} /></label>
+        </div>
+      </details>
       <button className={`${button} self-start`} disabled={disabled || (data?.profiles.length ?? 0) >= 20} onClick={() => void action(() => rpc.call("auth.start", { hostId, family, label }), false)}>{waiting ? data?.flow?.phase === "pending" ? text.waiting : text.starting : connected || Boolean(data?.profiles.length) ? text.add : text.login}</button>
     </div>
     {data?.flow && <div className="flex min-w-0 flex-col gap-2" aria-live="polite">
@@ -106,6 +117,6 @@ export function AccountSettings({ hostId, language, acpCommand, nativeEntry, onC
     </div>}
     {error && <p role="alert" className="text-destructive">{text.error}</p>}
     <button className={`${button} self-start`} disabled={busy || !hostId} onClick={() => void refresh()}>{text.refresh}</button>
-    <p className="text-muted-foreground">{text.note}</p>
+
   </section>;
 }

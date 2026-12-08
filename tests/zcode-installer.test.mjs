@@ -90,6 +90,22 @@ test("installation verifies the official checksum, persists a per-host pointer, 
   assert.equal(createDesktopInstaller({ dataDir: f.root }).status().phase, "installed");
 });
 
+test("certificate and connection failures are reported before the installer runs", async t => {
+  for (const [code, expected] of [["SELF_SIGNED_CERT_IN_CHAIN", "certificate_error"], ["ECONNRESET", "download_failed"]]) {
+    const f = fixture(t);
+    const installer = createDesktopInstaller({ dataDir: f.root, platform: "linux", arch: "x64", env: f.env, run: f.run,
+      fetchImpl: async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error(), { code }) }); },
+    });
+    const check = await installer.check("", true);
+    assert.equal(check.releaseError, expected === "certificate_error" ? expected : "release_unavailable");
+    installer.start({ signal: new AbortController().signal });
+    const result = await installer.wait();
+    assert.equal(result.error, expected);
+    assert.equal(result.downloaded, 0);
+    assert.equal(f.calls.length, 0);
+  }
+});
+
 test("checksum failures and cancellation cannot execute or publish a package", async t => {
   const f = fixture(t); f.corrupt();
   f.installer.start({ signal: new AbortController().signal });
