@@ -1,5 +1,7 @@
 # Configuration
 
+In plugin settings, select the computer, enter the absolute path to the directory containing `.zcode/v2` under **ZCode profile directory**, and click **Save profile**. New ACP processes, model discovery and quota checks use this profile on that computer. Clear the field and save to restore the default profile.
+
 ## Select ZCode CLI
 
 Open the model picker in a new BB thread and select **ZCode CLI**. The provider ID is `acp-zcode-cli`.

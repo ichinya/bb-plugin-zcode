@@ -1,6 +1,8 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 const hostId = z.string().min(1);
+const profilePath = z.string().max(4096);
+const profile = z.object({ profilePath });
 const installation = z.object({ version: z.string(), executable: z.string() });
 export const desktopInstallation = z.object({
   phase: z.enum(["idle", "resolving", "downloading", "verifying", "installing", "installed", "failed"]),
@@ -27,6 +29,8 @@ const catalogInfo = z.object({
 }).nullable();
 export const modelCheck = z.object({ catalog: catalogInfo, modelCount: z.number().int().nonnegative().nullable() });
 export const acpRpcContract = defineRpcContract({
+  "zcode.getProfile": { input: z.object({ hostId }), output: profile },
+  "zcode.setProfile": { input: z.object({ hostId, profilePath }), output: profile },
   "acp.hosts": { input: z.object({}), output: z.object({ hosts: z.array(z.object({ id: hostId, name: z.string(), connected: z.boolean() })) }) },
   "acp.status": { input: z.object({ hostId, refresh: z.boolean() }), output: acpStatus },
   "zcode.install": { input: z.object({ hostId, upgrade: z.boolean().optional() }), output: desktopInstallation },
@@ -37,6 +41,8 @@ export const acpRpcContract = defineRpcContract({
   "acp.useManaged": { input: z.object({ hostId }), output: z.object({ ok: z.literal(true) }) },
 });
 export const acpHostContract = defineRpcContract({
+  getProfile: { input: z.object({}), output: profile },
+  setProfile: { input: profile, output: profile },
   acpStatus: { input: z.object({ acpCommand: z.string(), refresh: z.boolean() }), output: acpStatus },
   catalogInfo: { input: z.object({ nativeEntry: z.string() }), output: catalogInfo },
   desktopInstall: { input: z.object({ nativeEntry: z.string(), upgrade: z.boolean().optional() }), output: desktopInstallation },

@@ -9,6 +9,7 @@ import { acpHostContract, desktopInstallation, desktopStatus } from "../acp-cont
 import { resolveModelCatalog, withModelCatalog } from "../scripts/model-catalog.mjs";
 import { createDesktopInstaller } from "../scripts/zcode-installer.mjs";
 import { nativeEnvironment } from "../scripts/zcode-installation.mjs";
+import { readProfilePath, saveProfilePath } from "../scripts/profile-path.mjs";
 const cache = new PlanUsageCache();
 const installers = new Map<string, ReturnType<typeof createAcpInstaller>>();
 function installer(dataDir: string) {
@@ -25,6 +26,8 @@ function desktop(dataDir: string) {
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
+    getProfile: (_input, context) => ({ profilePath: readProfilePath(context.experimental_paths.dataDir) }),
+    setProfile: ({ profilePath }, context) => saveProfilePath(context.experimental_paths.dataDir, profilePath),
     desktopInstallStatus: async ({ nativeEntry, refresh }, context) => desktopStatus.parse(await desktop(context.experimental_paths.dataDir).check(nativeEntry, refresh)),
     desktopInstall: (input, context) => {
       const instance = desktop(context.experimental_paths.dataDir);
@@ -55,7 +58,7 @@ export default experimental_defineHostEntry({
       const options = { ...input, acpCommand: selectAcp(dataDir, input.acpCommand).executable, nativeEnv, signal };
       const account = await runJson(["account-scope"], { ...options, timeout: 8_000 }) as { schemaVersion?: number; scope?: string };
       if (account.schemaVersion !== 1 || typeof account.scope !== "string") throw new Error("Unsupported zcode-acp account response");
-      const scope = JSON.stringify([options.acpCommand, options.nativeEnv.ZCODE_NATIVE_ENTRY || "", account.scope]);
+      const scope = JSON.stringify([options.acpCommand, options.nativeEnv.ZCODE_NATIVE_ENTRY || "", options.nativeEnv.ZCODE_STORAGE_DIR || "", account.scope]);
       return cache.get(plan, scope, refresh, async () => usageSchema.parse(await runJson(["usage", "--plan", plan], { ...options, timeout: 55_000 })));
     },
   },

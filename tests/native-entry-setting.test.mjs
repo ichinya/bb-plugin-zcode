@@ -5,6 +5,29 @@ import path from "node:path";
 import test from "node:test";
 import plugin, { registerUsageSource } from "../dist/server.js";
 import host from "../dist/host.js";
+import { readProfilePath, saveProfilePath } from "../scripts/profile-path.mjs";
+import { nativeEnvironment } from "../scripts/zcode-installation.mjs";
+import { resolveBridgeLine } from "../scripts/managed-acp.mjs";
+
+test("profile selection is host-local and reaches both ACP and quota commands", t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zcode-profile-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const hostA = path.join(tmp, "host-a"), hostB = path.join(tmp, "host-b");
+  const profile = path.join(tmp, "old profile");
+  fs.mkdirSync(path.join(profile, ".zcode/v2"), { recursive: true });
+  fs.writeFileSync(path.join(profile, "credential-secret"), "fixture");
+  saveProfilePath(hostA, profile);
+  assert.throws(() => saveProfilePath(hostA, path.join(tmp, "missing")));
+  assert.equal(readProfilePath(hostA), profile);
+  const launch = { params: { options: { providerOptions: { acpLaunchSpec: { env: {} } } } } };
+  const env = JSON.parse(resolveBridgeLine(JSON.stringify(launch), hostA)).params.options.providerOptions.acpLaunchSpec.env;
+  assert.equal(env.ZCODE_STORAGE_DIR, path.join(profile, ".zcode"));
+  assert.equal(env.ZCODE_CREDENTIAL_SECRET_FILE, path.join(profile, "credential-secret"));
+  assert.equal(nativeEnvironment(hostA).ZCODE_STORAGE_DIR, env.ZCODE_STORAGE_DIR);
+  assert.equal(nativeEnvironment(hostB).ZCODE_STORAGE_DIR, undefined);
+  saveProfilePath(hostA, "");
+  assert.equal(nativeEnvironment(hostA).ZCODE_STORAGE_DIR, undefined);
+});
 
 test("the plugin forwards its current path to the CLI provider, including model discovery, without freezing registration", async () => {
   let value = "", acp = "", schema, change, declaration, disposed = 0;

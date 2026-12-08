@@ -65,6 +65,14 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     if (!machine || machine.status !== "connected") throw new Error("Select a connected computer / Выберите подключённый компьютер");
   };
   bb.rpc.register(acpRpcContract, {
+    "zcode.getProfile": async ({ hostId }) => {
+      await connectedHost(hostId);
+      return host.call("getProfile", {}, { hostId });
+    },
+    "zcode.setProfile": async ({ hostId, profilePath }) => {
+      await connectedHost(hostId);
+      return host.call("setProfile", { profilePath }, { hostId });
+    },
     "zcode.install": async ({ hostId, upgrade }) => {
       await connectedHost(hostId);
       return host.call("desktopInstall", { nativeEntry: String((await settings.get()).nativeEntry ?? "").trim(), ...(upgrade && { upgrade }) }, { hostId, timeoutMs: 15_000 });

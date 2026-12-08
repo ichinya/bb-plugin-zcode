@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { profileEnvironment } from "./profile-path.mjs";
 
 // Electron's fs treats app.asar as a directory. Its header needs raw file I/O.
 const archiveFs = process.versions.electron ? createRequire(import.meta.url)("original-fs") : fs;
@@ -106,6 +107,7 @@ export function desktopVersion(entry) {
 export function nativeEnvironment(dataDir, override = "", env = process.env, platform = process.platform, runtime = process) {
   const entry = override?.trim() || env.ZCODE_NATIVE_ENTRY || installedDesktop(dataDir, platform, env);
   return {
+    ...profileEnvironment(dataDir),
     ...(entry ? { ZCODE_NATIVE_ENTRY: entry } : {}),
     // Electron hosts cannot serve as external Node runtimes for ACP.
     ...(platform === "linux" && !env.ZCODE_NODE && !runtime.versions.electron &&
