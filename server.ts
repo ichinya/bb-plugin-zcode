@@ -37,8 +37,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     registered = bb.providers.register({
       id: ZCODE_CLI_PROVIDER_ID, displayName: "ZCode CLI", icon: "./icons/zcode.svg", family: "acp",
       strings: {
-        signInHint: "Sign in through ZCode Desktop on the agent machine.",
-        expiredHint: "Reconnect the account in ZCode Desktop, then retry.",
+        signInHint: "Open Accounts and sign-in in ZCode plugin settings for the agent machine.",
+        expiredHint: "Sign in again under Accounts and sign-in, then retry.",
         installUrl: "https://github.com/ichinya/zcode-acp",
       },
       experimental_visibility: "installed",
@@ -65,9 +65,26 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     if (!machine || machine.status !== "connected") throw new Error("Select a connected computer / Выберите подключённый компьютер");
   };
   bb.rpc.register(acpRpcContract, {
-    "zcode.install": async ({ hostId, upgrade }) => {
+    "auth.status": async ({ hostId }) => {
       await connectedHost(hostId);
-      return host.call("desktopInstall", { nativeEntry: String((await settings.get()).nativeEntry ?? "").trim(), ...(upgrade && { upgrade }) }, { hostId, timeoutMs: 15_000 });
+      const values = await settings.get();
+      return host.call("accountStatus", { acpCommand: String(values.acpCommand ?? "").trim(), nativeEntry: String(values.nativeEntry ?? "").trim() }, { hostId, timeoutMs: 15_000 });
+    },
+    "auth.start": async ({ hostId, ...input }) => { await connectedHost(hostId); return host.call("accountLogin", input, { hostId, timeoutMs: 15_000 }); },
+    "auth.cancel": async ({ hostId, ...input }) => { await connectedHost(hostId); return host.call("accountCancel", input, { hostId, timeoutMs: 15_000 }); },
+    "auth.activate": async ({ hostId, ...input }) => { await connectedHost(hostId); return host.call("accountActivate", input, { hostId, timeoutMs: 15_000 }); },
+    "auth.delete": async ({ hostId, ...input }) => { await connectedHost(hostId); return host.call("accountDelete", input, { hostId, timeoutMs: 15_000 }); },
+    "zcode.getProfile": async ({ hostId }) => {
+      await connectedHost(hostId);
+      return host.call("getProfile", {}, { hostId });
+    },
+    "zcode.setProfile": async ({ hostId, profilePath }) => {
+      await connectedHost(hostId);
+      return host.call("setProfile", { profilePath }, { hostId });
+    },
+    "zcode.install": async ({ hostId, upgrade, preview }) => {
+      await connectedHost(hostId);
+      return host.call("desktopInstall", { nativeEntry: String((await settings.get()).nativeEntry ?? "").trim(), ...(upgrade && { upgrade }), ...(preview && { preview }) }, { hostId, timeoutMs: 15_000 });
     },
     "zcode.installStatus": async ({ hostId, refresh }) => {
       await connectedHost(hostId);

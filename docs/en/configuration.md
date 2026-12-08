@@ -1,5 +1,9 @@
 # Configuration
 
+Select the connected computer in plugin settings. Under **Accounts and sign-in**, click **Sign in** (or **Sign in to another account**), then **Open sign-in page**. Finish in your phone or computer browser. New chats, model discovery and quota checks on the selected computer use that account.
+
+To use an existing machine profile, enter the absolute path to the directory containing `.zcode/v2` under **ZCode profile directory**, and click **Save profile**. New ACP processes, model discovery and quota checks use this profile on that computer. Clear the field and save to restore the default profile.
+
 ## Select ZCode CLI
 
 Open the model picker in a new BB thread and select **ZCode CLI**. The provider ID is `acp-zcode-cli`.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { definePluginApp, useRpc, useSettings } from "@get-bb/plugin-sdk/app";
+import { AccountSettings } from "./account-settings.js";
 import { DesktopInstall } from "./desktop-install.js";
 import { acpRpcContract } from "./acp-contract.js";
 import type { z } from "zod";
@@ -35,6 +36,43 @@ function ModelAccess({ hostId, language }: { hostId: string; language: "ru" | "e
         : (ru ? "Доступно моделей в BB" : "Models available in BB") + " · " + result.modelCount}</p>
     </div>}
     {failed && <p role="alert">{ru ? "Не удалось проверить доступ на этой машине" : "Could not check access on this computer"}</p>}
+  </section>;
+}
+
+function MachineProfile({ hostId, language }: { hostId: string; language: "ru" | "en" }) {
+  const rpc = useRpc<typeof acpRpcContract>();
+  const ru = language === "ru";
+  const [saved, setSaved] = useState<string | null>(null);
+  const [path, setPath] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    rpc.call("zcode.getProfile", { hostId }).then(({ profilePath }) => {
+      if (active) { setSaved(profilePath); setPath(profilePath); }
+    }).catch(() => { if (active) setMessage(ru ? "Не удалось прочитать настройку" : "Could not read the profile setting"); });
+    return () => { active = false; };
+  }, [hostId, rpc, ru]);
+  async function save() {
+    setSaving(true); setMessage("");
+    try {
+      const { profilePath } = await rpc.call("zcode.setProfile", { hostId, profilePath: path });
+      setSaved(profilePath); setPath(profilePath);
+      setMessage(ru ? "Профиль сохранён" : "Profile saved");
+      await rpc.call("zcode.refreshModels", { hostId }).catch(() =>
+        setMessage(ru ? "Профиль сохранён. Проверьте доступ к моделям." : "Profile saved. Check model access."));
+    } catch {
+      setMessage(ru ? "Не удалось сохранить путь. Проверьте, что на выбранной машине в этой папке есть .zcode/v2." : "Could not save the path. Check that the directory contains .zcode/v2 on this computer.");
+    } finally { setSaving(false); }
+  }
+  return <section className="flex flex-col items-start gap-2">
+    <label className="w-full">{ru ? "Папка профиля ZCode" : "ZCode profile directory"}
+      <input className="mt-1 w-full rounded border bg-background px-2 py-1" value={path} disabled={saved === null || saving}
+        onChange={event => { setPath(event.target.value); setMessage(""); }} />
+    </label>
+    <p>{ru ? "Укажите полный путь к папке с .zcode/v2 на выбранной машине. Пустое поле включает стандартный профиль." : "Enter the absolute path to the directory containing .zcode/v2 on this computer. Leave empty to use the default profile."}</p>
+    <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" onClick={() => void save()} disabled={saved === null || saved === path.trim() || saving}>{ru ? "Сохранить профиль" : "Save profile"}</button>
+    {message && <p role="status">{message}</p>}
   </section>;
 }
 
@@ -117,6 +155,7 @@ function AcpSettings() {
           {hosts.map(host => <option key={host.id} value={host.id} disabled={!host.connected}>{host.name}{host.connected ? "" : ` (${text.offline})`}</option>)}
         </select>
       </label>
+      {connected && <AccountSettings key={hostId} hostId={hostId} language={language} acpCommand={settings.values?.acpCommand} nativeEntry={settings.values?.nativeEntry} onChange={() => { void rpc.call("zcode.refreshModels", { hostId }).catch(() => {}); }} />}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         <dt>{text.current}</dt><dd>{data?.current ? `${data.current.version} (${text.sources[data.current.source]})` : busy ? text.loading : data ? text.missing : "—"}</dd>
         <dt>{text.latest}</dt><dd>{data?.releaseError ? "—" : data?.latest ? `${data.latest.version}${data.latest.ready ? "" : ` · ${text.pending}`}` : busy ? text.loading : data ? text.noRelease : "—"}</dd>
@@ -138,6 +177,7 @@ function AcpSettings() {
       {data?.managed && settings.values?.acpCommand && <p className="text-muted-foreground">{text.custom}</p>}
       <p className="text-muted-foreground">{text.note}</p>
       <a className="underline" href="https://github.com/ichinya/zcode-acp/releases" target="_blank" rel="noopener noreferrer">{text.link}</a>
+      {connected && <MachineProfile key={hostId} hostId={hostId} language={language} />}
       {connected && <ModelAccess key={JSON.stringify([hostId, settings.values?.nativeEntry, settings.values?.acpCommand])} hostId={hostId} language={language} />}
       {connected && <DesktopInstall hostId={hostId} language={language} onInstalled={() => void rpc.call("zcode.refreshModels", { hostId }).catch(() => {})} />}
     </div>
@@ -159,9 +199,9 @@ function ZCodeGuide() {
       <div className="rounded-md border p-3">
         <p><strong>Coding Plan / Start Plan</strong></p>
         <p className="mt-1 text-muted-foreground">
-          Quotas: Provider usage in the sidebar. Sign in through ZCode Desktop.
+          Quotas: Provider usage in the sidebar. Sign in under Accounts and sign-in on the selected computer.
           <br />
-          Квоты: Provider usage в боковой панели. Вход — через ZCode Desktop.
+          Квоты: Provider usage в боковой панели. Для входа выберите компьютер и откройте «Аккаунты и вход».
         </p>
       </div>
       <p className="text-muted-foreground">

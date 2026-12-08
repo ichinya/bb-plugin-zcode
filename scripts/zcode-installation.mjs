@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { selectedAccountEnvironment } from "./account-profiles.mjs";
+import { profileEnvironment } from "./profile-path.mjs";
 
 // Electron's fs treats app.asar as a directory. Its header needs raw file I/O.
 const archiveFs = process.versions.electron ? createRequire(import.meta.url)("original-fs") : fs;
@@ -103,7 +105,7 @@ export function desktopVersion(entry) {
 
 // Resolve on the selected host for chat, model discovery, usage and diagnostics.
 // An explicit path remains authoritative, including when that path is missing.
-export function nativeEnvironment(dataDir, override = "", env = process.env, platform = process.platform, runtime = process) {
+function installationEnvironment(dataDir, override = "", env = process.env, platform = process.platform, runtime = process) {
   const entry = override?.trim() || env.ZCODE_NATIVE_ENTRY || installedDesktop(dataDir, platform, env);
   return {
     ...(entry ? { ZCODE_NATIVE_ENTRY: entry } : {}),
@@ -111,4 +113,14 @@ export function nativeEnvironment(dataDir, override = "", env = process.env, pla
     ...(platform === "linux" && !env.ZCODE_NODE && !runtime.versions.electron &&
       path.basename(runtime.execPath) === "node" ? { ZCODE_NODE: runtime.execPath } : {}),
   };
+}
+
+export function desktopProfileEnvironment(dataDir, override = "") {
+  return { ...installationEnvironment(dataDir, override), ...profileEnvironment(dataDir) };
+}
+
+export function nativeEnvironment(dataDir, override = "", env = process.env, platform = process.platform, runtime = process) {
+  const account = selectedAccountEnvironment(dataDir);
+  const profile = account.ZCODE_STORAGE_DIR ? account : profileEnvironment(dataDir);
+  return { ...installationEnvironment(dataDir, override, env, platform, runtime), ...profile };
 }
