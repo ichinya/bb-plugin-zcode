@@ -82,9 +82,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       await connectedHost(hostId);
       return host.call("setProfile", { profilePath }, { hostId });
     },
-    "zcode.install": async ({ hostId, upgrade }) => {
+    "zcode.install": async ({ hostId, upgrade, preview }) => {
       await connectedHost(hostId);
-      return host.call("desktopInstall", { nativeEntry: String((await settings.get()).nativeEntry ?? "").trim(), ...(upgrade && { upgrade }) }, { hostId, timeoutMs: 15_000 });
+      return host.call("desktopInstall", { nativeEntry: String((await settings.get()).nativeEntry ?? "").trim(), ...(upgrade && { upgrade }), ...(preview && { preview }) }, { hostId, timeoutMs: 15_000 });
     },
     "zcode.installStatus": async ({ hostId, refresh }) => {
       await connectedHost(hostId);

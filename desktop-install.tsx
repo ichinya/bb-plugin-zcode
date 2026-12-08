@@ -6,7 +6,7 @@ import type { z } from "zod";
 const copy = {
   ru: {
     title: "Приложение ZCode", install: "Установить ZCode", retry: "Повторить установку ZCode",
-    current: "Установленная версия", latest: "Последняя версия", unknown: "Не определена",
+    current: "Установленная версия", latest: "Стабильная версия", unknown: "Не определена",
     update: "Обновить ZCode", check: "Проверить обновления", checking: "Проверка…", available: "Найдено обновление ZCode",
     releaseError: "Не удалось проверить последнюю версию ZCode.", manual: "Обновите эту установку вручную.", downloads: "Официальные загрузки",
     note: "Официальный пакет будет скачан и установлен на выбранном компьютере BB. Существующая установка используется без переустановки.",
@@ -22,7 +22,7 @@ const copy = {
   },
   en: {
     title: "ZCode application", install: "Install ZCode", retry: "Retry ZCode installation",
-    current: "Installed version", latest: "Latest version", unknown: "Unknown",
+    current: "Installed version", latest: "Stable version", unknown: "Unknown",
     update: "Update ZCode", check: "Check for updates", checking: "Checking…", available: "ZCode update available",
     releaseError: "Could not check the latest ZCode version.", manual: "Update this installation manually.", downloads: "Official downloads",
     note: "Downloads and installs the official package on the selected BB computer. An existing installation is reused.",
@@ -83,11 +83,11 @@ export function DesktopInstall({ hostId, language, onInstalled }: { hostId: stri
     return () => { generation.current++; clearTimeout(timer); };
   }, [hostId, rpc]);
 
-  async function install(upgrade: boolean) {
+  async function install(upgrade: boolean, preview = false) {
     const request = generation.current;
     setStarting(true); setError(false);
     try {
-      const value = await rpc.call("zcode.install", { hostId, ...(upgrade && { upgrade }) });
+      const value = await rpc.call("zcode.install", { hostId, ...(upgrade && { upgrade }), ...(preview && { preview }) });
       if (request !== generation.current) return;
       setStatus(current => current && { ...current, ...value });
       await refreshStatus.current();
@@ -100,7 +100,10 @@ export function DesktopInstall({ hostId, language, onInstalled }: { hostId: stri
     <p className="text-muted-foreground">{text.note}</p>
     {status && <p>{text.current} · {status.currentVersion ?? text.unknown} <span className="text-muted-foreground"> / {text.latest} · {status.latestVersion ?? text.unknown}</span></p>}
     {status?.updateAvailable && !busy && <p role="status">{text.available} · {status.latestVersion}{!status.canUpdate && <>. {text.manual} <a className="underline" href="https://zcode.z.ai/en/docs/install" target="_blank" rel="noreferrer">{text.downloads}</a></>}</p>}
+    {status?.previewVersion && <p role="status">{language === "ru" ? "Доступна предварительная версия" : "Preview available"} · {status.previewVersion}</p>}
+    {status?.previewError && <p>{language === "ru" ? "Не удалось проверить канал Preview." : "Could not check the preview channel."}</p>}
     <div className="flex flex-wrap gap-2">
+      {status?.previewVersion && (!status.currentEntry || status.canUpdate) && <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={busy || checking} onClick={() => void install(Boolean(status.currentEntry), true)}>{language === "ru" ? "Установить Preview" : "Install preview"} · {status.previewVersion}</button>}
       {status && !status.currentEntry && <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={!hostId || busy || checking} onClick={() => void install(false)}>{status.phase === "failed" ? text.retry : text.install}</button>}
       {status?.updateAvailable && status.canUpdate && <button className="rounded-md border px-3 py-1.5 font-medium disabled:opacity-50" disabled={busy || checking} onClick={() => void install(true)}>{text.update}</button>}
       <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={!hostId || busy || checking} onClick={() => { setChecking(true); void refreshStatus.current(true); }}>{checking ? text.checking : text.check}</button>

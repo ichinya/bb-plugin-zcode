@@ -7,6 +7,7 @@ import { runJson } from "../scripts/native-cli.mjs";
 import { PlanUsageCache } from "./usage-cache.mjs";
 import { acpHostContract, desktopInstallation, desktopStatus, accountStatus } from "../acp-contract.js";
 import { resolveModelCatalog, withModelCatalog } from "../scripts/model-catalog.mjs";
+import { compareDesktopVersions } from "../scripts/zcode-installation.mjs";
 import { createDesktopInstaller } from "../scripts/zcode-installer.mjs";
 import { nativeEnvironment, desktopProfileEnvironment } from "../scripts/zcode-installation.mjs";
 import { readProfilePath, saveProfilePath } from "../scripts/profile-path.mjs";
@@ -73,7 +74,14 @@ export default experimental_defineHostEntry({
     },
     getProfile: (_input, context) => ({ profilePath: readProfilePath(context.experimental_paths.dataDir) }),
     setProfile: ({ profilePath }, context) => saveProfilePath(context.experimental_paths.dataDir, profilePath),
-    desktopInstallStatus: async ({ nativeEntry, refresh }, context) => desktopStatus.parse(await desktop(context.experimental_paths.dataDir).check(nativeEntry, refresh)),
+    desktopInstallStatus: async ({ nativeEntry, refresh }, context) => {
+      const installer = desktop(context.experimental_paths.dataDir);
+      const [stable, preview] = await Promise.all([installer.check(nativeEntry, refresh), installer.check(nativeEntry, refresh, true, true)]);
+      const version = preview.latestVersion;
+      const newer = version && (!stable.latestVersion || compareDesktopVersions(version, stable.latestVersion) > 0)
+        && (!stable.currentVersion || compareDesktopVersions(version, stable.currentVersion) > 0);
+      return desktopStatus.parse({ ...stable, previewVersion: newer && !preview.releaseError ? version : null, previewError: Boolean(preview.releaseError) });
+    },
     desktopInstall: (input, context) => {
       const instance = desktop(context.experimental_paths.dataDir);
       const lease = context.experimental_retainWorker();

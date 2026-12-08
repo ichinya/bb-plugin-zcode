@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { compareDesktopVersions, desktopCandidates, desktopVersion, installedDesktop } from "./zcode-installation.mjs";
 
-const SITE = "https://zcode.z.ai/en/docs/install";
+const MANIFEST = "https://zcode.z.ai/api/v1/releases/electron/manifest";
 const CDN = "https://cdn-zcode.z.ai";
 const LIMIT = 1024 * 1024 * 1024;
 const states = new Set(["idle", "resolving", "downloading", "verifying", "installing", "installed", "failed"]);
@@ -13,23 +13,19 @@ const targetFor = (platform, arch) => ({ win32: "windows", darwin: "macos", linu
 const suffixFor = platform => ({ win32: ".exe", darwin: ".zip", linux: ".AppImage" }[platform]);
 
 function fail(code) { throw new Error(code); }
-export function parseDesktopRelease(html, target) {
-  const matches = [...html.matchAll(/https:\/\/cdn-zcode\.z\.ai\/zcode\/electron\/releases\/(\d+\.\d+\.\d+)\/([a-z0-9-]+)\//g)];
-  const versions = matches.filter(m => m[2] === target).map(m => m[1]);
-  versions.sort((a, b) => compareDesktopVersions(b, a));
-  if (!versions.length) fail("release_unavailable");
-  return versions[0];
-}
-export function parseDesktopManifest(text, version, platform, arch) {
-  // Read only electron-updater's fixed header, never executable release notes.
+export function parseDesktopManifest(text, platform, arch) {
   const head = text.split(/^releaseNotes:/m)[0];
-  if (!new RegExp(`^version: ${version.replaceAll(".", "\\.")}\\r?$`, "m").test(head)) fail("invalid_manifest");
-  const files = [...head.matchAll(/^  - url: ([A-Za-z0-9._-]+)\r?\n    sha512: ([A-Za-z0-9+/=]+)\r?\n    size: (\d+)\r?$/gm)];
+  const version = /^version: (\d+\.\d+\.\d+)\r?$/m.exec(head)?.[1];
+  if (!version) fail("invalid_manifest");
   const middle = { win32: "win", darwin: "mac", linux: "linux" }[platform];
   const name = `ZCode-${version}-${middle}-${arch}${suffixFor(platform)}`;
-  const file = files.find(m => m[1] === name);
-  if (!file || !/^[A-Za-z0-9+/]{86}==$/.test(file[2]) || +file[3] < 1 || +file[3] > LIMIT) fail("invalid_manifest");
-  return { name, sha512: file[2], size: +file[3] };
+  const url = `${CDN}/zcode/electron/releases/${version}/${targetFor(platform, arch)}/${name}`;
+  const files = head.matchAll(/^( +)- url: (\S+)\r?\n\1  sha512: ([A-Za-z0-9+/]{86}==)\r?\n\1  size: (\d+)\r?$/gm);
+  for (const [, , candidate, sha512, size] of files) {
+    if (candidate === url && Number(size) > 0 && Number(size) <= LIMIT)
+      return { version, url, file: { name, sha512, size: Number(size) } };
+  }
+  fail("invalid_manifest");
 }
 
 export function runDesktopInstaller(command, args, options = {}) {
@@ -48,7 +44,7 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
   const stateFile = path.join(root, "install.json");
   const lockFile = path.join(root, "install.lock");
   let running;
-  let releaseCheck;
+  const releaseChecks = new Map();
   const idle = { phase: "idle", downloaded: 0, total: 0, version: null, entry: null, error: null };
   function locked() {
     try {
@@ -90,7 +86,7 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
 
   async function response(url, signal) {
     const u = new URL(url);
-    if (u.protocol !== "https:" || ![new URL(SITE).origin, CDN].includes(u.origin)) fail("download_failed");
+    if (u.protocol !== "https:" || ![new URL(MANIFEST).origin, CDN].includes(u.origin)) fail("download_failed");
     const result = await fetchImpl(u.href, { signal, redirect: "error" });
     if (!result.ok || !result.body) fail("download_failed");
     return result;
@@ -100,17 +96,18 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
     for await (const chunk of r.body) { count += chunk.length; if (count > 4 * 1024 * 1024) fail("invalid_manifest"); chunks.push(chunk); }
     return Buffer.concat(chunks).toString("utf8");
   }
-  async function release(signal) {
-    const target = targetFor(platform, arch);
-    if (!target) fail("unsupported_platform");
-    const version = parseDesktopRelease(await small(SITE, signal), target);
-    const base = `${CDN}/zcode/electron/releases/${version}/${target}/`;
-    const file = parseDesktopManifest(await small(base + "latest.yml", signal), version, platform, arch);
-    return { version, file, url: base + file.name };
+  async function release(signal, preview) {
+    if (!targetFor(platform, arch)) fail("unsupported_platform");
+    const os = { win32: "windows", darwin: "darwin", linux: "linux" }[platform];
+    const cpu = arch === "arm64" ? "aarch64" : "x86_64";
+    const url = new URL(MANIFEST);
+    url.searchParams.set("platform", `${os}-${cpu}`);
+    url.searchParams.set("channel", preview ? "3" : "1");
+    return parseDesktopManifest(await small(url, signal), platform, arch);
   }
-  async function check(nativeEntry = "", refresh = false, checkUpdates = true) {
+  async function check(nativeEntry = "", refresh = false, checkUpdates = true, preview = false) {
     const current = local(nativeEntry);
-    const file = path.join(root, "release.json");
+    const file = path.join(root, preview ? "release-preview.json" : "release-stable.json");
     async function read() {
       try { return JSON.parse(await fs.promises.readFile(file, "utf8")); }
       catch { return {}; }
@@ -119,9 +116,9 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
     const target = targetFor(platform, arch);
     let metadata = cached.target === target ? cached : {};
     if (checkUpdates && target && (refresh || Date.now() - (metadata.checkedAt || 0) > (metadata.error ? 60_000 : 30 * 60_000))) {
-      releaseCheck ??= (async () => {
+      if (!releaseChecks.has(file)) releaseChecks.set(file, (async () => {
         let result;
-        try { result = { latest: (await release(AbortSignal.timeout(8_000))).version, error: null }; }
+        try { result = { latest: (await release(AbortSignal.timeout(8_000), preview)).version, error: null }; }
         catch { result = { latest: metadata.latest || null, error: "release_unavailable" }; }
         result = { ...result, checkedAt: Date.now(), target };
         let temp;
@@ -133,8 +130,8 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
         } catch { /* Metadata is still usable for this check. */ }
         finally { if (temp) await fs.promises.rm(temp, { force: true }).catch(() => {}); }
         return result;
-      })().finally(() => { releaseCheck = undefined; });
-      metadata = await releaseCheck;
+      })().finally(() => releaseChecks.delete(file)));
+      metadata = await releaseChecks.get(file);
     }
     const latest = metadata.latest || null;
     const updateAvailable = Boolean(current.version && latest && compareDesktopVersions(latest, current.version) > 0);
@@ -143,7 +140,7 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
       canUpdate: current.canUpdate && Boolean(target), customPath: current.override };
   }
 
-  async function install(signal, nativeEntry, upgrade) {
+  async function install(signal, nativeEntry, upgrade, preview) {
     let work;
     try {
       const selected = nativeEntry?.trim() || env.ZCODE_NATIVE_ENTRY;
@@ -157,7 +154,7 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
       if (found && !upgrade) { update({ phase: "installed", entry: found, version: desktopVersion(found) }); return; }
       const current = local(nativeEntry);
       if (upgrade && !current.canUpdate) fail("custom_path_update");
-      const { version, file, url } = await release(signal);
+      const { version, file, url } = await release(signal, preview);
       if (upgrade && compareDesktopVersions(version, current.version) <= 0) {
         update({ phase: "installed", entry: current.entry, version: current.version });
         return;
@@ -223,7 +220,7 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
   return {
     status,
     check,
-    start({ signal, nativeEntry = "", upgrade = false }) {
+    start({ signal, nativeEntry = "", upgrade = false, preview = false }) {
       if (running || locked()) return status();
       fs.mkdirSync(root, { recursive: true });
       let lock;
@@ -232,7 +229,7 @@ export function createDesktopInstaller({ dataDir, platform = process.platform, a
       function unlock() { fs.closeSync(lock); fs.rmSync(lockFile, { force: true }); }
       try {
         update({ phase: "resolving", downloaded: 0, total: 0, version: null, entry: null, error: null });
-        running = Promise.resolve().then(() => install(signal, nativeEntry, upgrade)).finally(() => { unlock(); running = undefined; });
+        running = Promise.resolve().then(() => install(signal, nativeEntry, upgrade, preview)).finally(() => { unlock(); running = undefined; });
       } catch (error) { unlock(); throw error; }
       return status();
     },

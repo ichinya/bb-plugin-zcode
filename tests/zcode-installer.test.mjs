@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { createDesktopInstaller, parseDesktopRelease, parseDesktopManifest } from "../scripts/zcode-installer.mjs";
+import { createDesktopInstaller, parseDesktopManifest } from "../scripts/zcode-installer.mjs";
 import { desktopCandidates, installedDesktop, nativeEnvironment } from "../scripts/zcode-installation.mjs";
 import { resolveBridgeLine } from "../scripts/managed-acp.mjs";
 import { resolveModelCatalog, withModelCatalog } from "../scripts/model-catalog.mjs";
@@ -35,8 +35,10 @@ function fixture(t, platform = "linux") {
   const fetchImpl = async (url, options) => {
     options.signal?.throwIfAborted(); downloads.push(url);
     const name = `ZCode-${version}-${{ linux: "linux", darwin: "mac", win32: "win" }[platform]}-x64${{ linux: ".AppImage", darwin: ".zip", win32: ".exe" }[platform]}`;
-    if (url.endsWith("/docs/install")) return new Response(`https://cdn-zcode.z.ai/zcode/electron/releases/${version}/${target}/${name}`);
-    if (url.endsWith("latest.yml")) return new Response(`version: ${version}\nfiles:\n  - url: ${name}\n    sha512: ${createHash("sha512").update(bytes).digest("base64")}\n    size: ${bytes.length}\nreleaseNotes: |-\n  ignore this`);
+    if (new URL(url).pathname.endsWith("/electron/manifest")) {
+      const file = `https://cdn-zcode.z.ai/zcode/electron/releases/${version}/${target}/${name}`;
+      return new Response(`version: ${version}\nfiles:\n    - url: ${file}\n      sha512: ${createHash("sha512").update(bytes).digest("base64")}\n      size: ${bytes.length}\nreleaseNotes: |-\n  ignore this`);
+    }
     const downloaded = Buffer.from(bytes);
     if (corrupt) downloaded[0] ^= 1;
     return new Response(downloaded);
@@ -53,11 +55,23 @@ function fixture(t, platform = "linux") {
   return { root, installer, env, calls, downloads, corrupt: () => { corrupt = true; }, setVersion: value => { version = value; }, fetchImpl, run };
 }
 
-test("official release selection uses the highest version for the requested platform, including two-digit minor versions", () => {
-  const url = "https://cdn-zcode.z.ai/zcode/electron/releases/";
-  assert.equal(parseDesktopRelease(`${url}3.9.1/linux-x64/file ${url}3.18.2/linux-x64/file ${url}9.0.0/windows-x64/file`, "linux-x64"), "3.18.2");
-  assert.throws(() => parseDesktopRelease(`${url}3.18.2/windows-x64/file`, "linux-arm64"), /unavailable/);
-  assert.throws(() => parseDesktopManifest("version: 3.18.2\nfiles:\n  - url: ../../bad.exe\n", "3.18.2", "win32", "x64"), /invalid_manifest/);
+test("stable and preview checks use separate manifests and caches; preview installation is explicit", async t => {
+  const f = fixture(t, "win32");
+  f.setVersion("4.1.2");
+  const stable = await f.installer.check();
+  f.setVersion("4.2.0");
+  const preview = await f.installer.check("", false, true, true);
+  assert.equal(stable.latestVersion, "4.1.2");
+  assert.equal(preview.latestVersion, "4.2.0");
+  assert.equal((await f.installer.check()).latestVersion, "4.1.2");
+  assert.deepEqual(f.downloads.map(url => new URL(url).search), ["?platform=windows-x86_64&channel=1", "?platform=windows-x86_64&channel=3"]);
+  f.installer.start({ signal: new AbortController().signal, preview: true });
+  assert.equal((await f.installer.wait()).version, "4.2.0");
+  assert.match(f.downloads.at(-2), /channel=3$/);
+  assert.match(f.downloads.at(-1), /4\.2\.0-win-x64\.exe$/);
+  const manifest = await (await f.fetchImpl(f.downloads[0], {})).text();
+  assert.throws(() => parseDesktopManifest(manifest.replace("cdn-zcode.z.ai", "example.org"), "win32", "x64"), /invalid_manifest/);
+  assert.throws(() => parseDesktopManifest(manifest, "win32", "arm64"), /invalid_manifest/);
 });
 
 test("installation verifies the official checksum, persists a per-host pointer, deduplicates and reuses the installed copy", async t => {
@@ -71,7 +85,7 @@ test("installation verifies the official checksum, persists a per-host pointer, 
   assert.ok(fs.existsSync(result.entry));
   assert.ok(!fs.existsSync(f.calls[0].command), "download is removed after installation");
   f.installer.start({ signal: new AbortController().signal }); await f.installer.wait();
-  assert.equal(f.downloads.length, 3, "existing ZCode is never downloaded or overwritten");
+  assert.equal(f.downloads.length, 2, "existing ZCode is never downloaded or overwritten");
   assert.equal(fs.readFileSync(result.entry, "utf8"), "unchanged official CLI");
   assert.equal(createDesktopInstaller({ dataDir: f.root }).status().phase, "installed");
 });

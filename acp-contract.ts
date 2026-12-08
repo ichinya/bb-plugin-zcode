@@ -19,7 +19,7 @@ export const desktopInstallation = z.object({
 });
 export const desktopStatus = desktopInstallation.extend({
   currentVersion: z.string().nullable(), currentEntry: z.string().nullable(),
-  latestVersion: z.string().nullable(), releaseError: z.string().nullable(),
+  previewVersion: z.string().nullable().optional(), previewError: z.boolean().optional(), latestVersion: z.string().nullable(), releaseError: z.string().nullable(),
   updateAvailable: z.boolean(), canUpdate: z.boolean(), customPath: z.boolean(),
 });
 export const acpStatus = z.object({
@@ -46,7 +46,7 @@ export const acpRpcContract = defineRpcContract({
   "zcode.setProfile": { input: z.object({ hostId, profilePath }), output: profile },
   "acp.hosts": { input: z.object({}), output: z.object({ hosts: z.array(z.object({ id: hostId, name: z.string(), connected: z.boolean() })) }) },
   "acp.status": { input: z.object({ hostId, refresh: z.boolean() }), output: acpStatus },
-  "zcode.install": { input: z.object({ hostId, upgrade: z.boolean().optional() }), output: desktopInstallation },
+  "zcode.install": { input: z.object({ hostId, upgrade: z.boolean().optional(), preview: z.boolean().optional() }), output: desktopInstallation },
   "zcode.installStatus": { input: z.object({ hostId, refresh: z.boolean().optional() }), output: desktopStatus },
   "zcode.checkModels": { input: z.object({ hostId }), output: modelCheck },
   "zcode.refreshModels": { input: z.object({ hostId }), output: z.object({ ok: z.literal(true) }) },
@@ -63,7 +63,7 @@ export const acpHostContract = defineRpcContract({
   setProfile: { input: profile, output: profile },
   acpStatus: { input: z.object({ acpCommand: z.string(), refresh: z.boolean() }), output: acpStatus },
   catalogInfo: { input: z.object({ nativeEntry: z.string() }), output: catalogInfo },
-  desktopInstall: { input: z.object({ nativeEntry: z.string(), upgrade: z.boolean().optional() }), output: desktopInstallation },
+  desktopInstall: { input: z.object({ nativeEntry: z.string(), upgrade: z.boolean().optional(), preview: z.boolean().optional() }), output: desktopInstallation },
   desktopInstallStatus: { input: z.object({ nativeEntry: z.string(), refresh: z.boolean().optional() }), output: desktopStatus },
   acpInstall: { input: z.object({}), output: installation },
 });
