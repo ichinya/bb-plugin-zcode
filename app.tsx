@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { definePluginApp, useRpc, useSettings } from "@get-bb/plugin-sdk/app";
+import { AccountSettings } from "./account-settings.js";
 import { DesktopInstall } from "./desktop-install.js";
 import { acpRpcContract } from "./acp-contract.js";
 import type { z } from "zod";
@@ -154,6 +155,7 @@ function AcpSettings() {
           {hosts.map(host => <option key={host.id} value={host.id} disabled={!host.connected}>{host.name}{host.connected ? "" : ` (${text.offline})`}</option>)}
         </select>
       </label>
+      {connected && <AccountSettings key={hostId} hostId={hostId} language={language} acpCommand={settings.values?.acpCommand} nativeEntry={settings.values?.nativeEntry} onChange={() => { void rpc.call("zcode.refreshModels", { hostId }).catch(() => {}); }} />}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         <dt>{text.current}</dt><dd>{data?.current ? `${data.current.version} (${text.sources[data.current.source]})` : busy ? text.loading : data ? text.missing : "—"}</dd>
         <dt>{text.latest}</dt><dd>{data?.releaseError ? "—" : data?.latest ? `${data.latest.version}${data.latest.ready ? "" : ` · ${text.pending}`}` : busy ? text.loading : data ? text.noRelease : "—"}</dd>
@@ -197,9 +199,9 @@ function ZCodeGuide() {
       <div className="rounded-md border p-3">
         <p><strong>Coding Plan / Start Plan</strong></p>
         <p className="mt-1 text-muted-foreground">
-          Quotas: Provider usage in the sidebar. Sign in through ZCode Desktop.
+          Quotas: Provider usage in the sidebar. Sign in under Accounts and sign-in on the selected computer.
           <br />
-          Квоты: Provider usage в боковой панели. Вход — через ZCode Desktop.
+          Квоты: Provider usage в боковой панели. Для входа выберите компьютер и откройте «Аккаунты и вход».
         </p>
       </div>
       <p className="text-muted-foreground">
