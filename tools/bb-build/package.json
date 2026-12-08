@@ -2,10 +2,10 @@
   "name": "bb-plugin-build-tools",
   "private": true,
   "dependencies": {
-    "@tailwindcss/node": "4.3.5",
-    "@tailwindcss/oxide": "4.3.5",
+    "@tailwindcss/node": "4.3.0",
+    "@tailwindcss/oxide": "4.3.0",
     "bb-app": "0.51.0",
     "esbuild": "0.28.2",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.0"
   }
 }
