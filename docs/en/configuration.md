@@ -4,6 +4,12 @@ Select the connected computer in plugin settings. Under **Accounts and sign-in**
 
 To use an existing machine profile, enter the absolute path to the directory containing `.zcode/v2` under **ZCode profile directory**, and click **Save profile**. New ACP processes, model discovery and quota checks use this profile on that computer. Clear the field and save to restore the default profile.
 
+## Include ZCode MCP servers
+
+Update the adapter to **0.3.9** or later on each target computer. In the plugin settings, enable **Include ZCode MCP servers** and start a new ZCode chat. Ask the agent to call `WaitForMcpServers` and list the available tools.
+
+This setting defaults to off and applies to all computers. The adapter reads `mcp.servers` from the selected profile's `.zcode/cli/config.json` on the chat computer. It can start local stdio commands and connect to HTTP and SSE servers. Disabled entries are skipped. BB takes priority when names match. Project-level MCP files stay under ZCode's control.
+
 ## Select ZCode CLI
 
 Open the model picker in a new BB thread and select **ZCode CLI**. The provider ID is `acp-zcode-cli`.

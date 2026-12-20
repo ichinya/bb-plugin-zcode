@@ -21,6 +21,11 @@ clears that global override. `nativeEntry` separately points to the installed
 resources/glm/zcode.cjs. Updating ACP never modifies the ZCode application or
 replaces binaries used by active chats.
 
+With ACP 0.3.9+, enable **Include ZCode MCP servers** (`userMcp`) to start
+enabled user servers from each selected profile's `.zcode/cli/config.json`
+alongside BB tools in new chats. The switch defaults to off and applies to all
+machines. BB wins name conflicts. Check tool discovery with `WaitForMcpServers`.
+
 The plugin reuses saved Desktop sign-in on that machine. Coding Plan reports
 only windows supplied by its quota service. Start reports available/total tokens,
 consumption and grant expiry. Grant expiry is not a promise of quota renewal.

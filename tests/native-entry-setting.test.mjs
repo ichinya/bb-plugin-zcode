@@ -38,22 +38,27 @@ test("the plugin forwards its current path to the CLI provider, including model 
     hosts: { experimental_client: () => ({ call: () => { throw new Error("No host discovery at plugin load"); } }) },
     rpc: { register() {} }, onDispose() {},
   });
-  assert.deepEqual(Object.keys(schema), ["acpCommand", "nativeEntry"]);
+  assert.deepEqual(Object.keys(schema), ["acpCommand", "nativeEntry", "userMcp"]);
+  assert.equal(schema.userMcp.default, false);
   assert.equal(declaration.id, "acp-zcode-cli");
-  assert.deepEqual(declaration.experimental_bridgeOptions.acpLaunchSpec.env, {});
+  assert.deepEqual(declaration.experimental_bridgeOptions.acpLaunchSpec.env, { ZCODE_NATIVE_USER_MCP: "0" });
   assert.equal(declaration.experimental_bridgeOptions.acpLaunchSpec.command, "zcode-acp");
   value = "  D:\\Custom ZCode\\resources\\glm\\zcode.cjs  ";
   acp = "  D:\\My Tools\\zcode-acp.exe  ";
-  change({ acpCommand: acp, nativeEntry: value });
+  change({ acpCommand: acp, nativeEntry: value, userMcp: true });
   assert.equal(disposed, 1);
   assert.equal(declaration.experimental_bridgeOptions.acpLaunchSpec.command, acp.trim());
-  assert.deepEqual(declaration.experimental_bridgeOptions.acpLaunchSpec.env, { ZCODE_NATIVE_ENTRY: value.trim() });
+  assert.deepEqual(declaration.experimental_bridgeOptions.acpLaunchSpec.env, { ZCODE_NATIVE_ENTRY: value.trim(), ZCODE_NATIVE_USER_MCP: "1" });
+  const options = declaration.deriveProviderOptions({ settings: { userMcp: true } });
+  const request = JSON.stringify({ params: { options: { providerOptions: options } } });
+  const launch = JSON.parse(resolveBridgeLine(request)).params.options.providerOptions.acpLaunchSpec;
+  assert.equal(launch.env.ZCODE_NATIVE_USER_MCP, "1");
   assert.equal(declaration.deriveProviderOptions({ settings: { acpCommand: "next.exe", nativeEntry: value } }).acpLaunchSpec.command, "next.exe");
   acp = "";
   value = " ";
   change({ acpCommand: acp, nativeEntry: value });
   assert.equal(declaration.experimental_bridgeOptions.acpLaunchSpec.command, "zcode-acp");
-  assert.deepEqual(declaration.experimental_bridgeOptions.acpLaunchSpec.env, {});
+  assert.deepEqual(declaration.experimental_bridgeOptions.acpLaunchSpec.env, { ZCODE_NATIVE_USER_MCP: "0" });
 });
 
 test("inventory and quota requests use the latest configured path on the target host", async () => {

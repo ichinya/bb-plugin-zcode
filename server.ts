@@ -12,7 +12,10 @@ export function launchSpec(values: Readonly<Record<string, unknown>>) {
   const native = String(values.nativeEntry ?? "").trim();
   return {
     displayName: "ZCode CLI", command, args: [],
-    env: native ? { ZCODE_NATIVE_ENTRY: native } : {},
+    env: {
+      ...(native && { ZCODE_NATIVE_ENTRY: native }),
+      ZCODE_NATIVE_USER_MCP: values.userMcp === true ? "1" : "0",
+    },
     permissionCli: { full: ["--bb-permission=full"], workspaceWrite: ["--bb-permission=accept-edits"] },
   };
 }
@@ -29,6 +32,12 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       label: "ZCode CLI path / Путь к CLI ZCode",
       description: "Optional for all computers. Set only for a custom resources/glm/zcode.cjs. / Для всех компьютеров. Укажите только при нестандартном пути к resources/glm/zcode.cjs.",
       default: "",
+    },
+    userMcp: {
+      type: "boolean",
+      label: "Include ZCode MCP servers / Подключать MCP-серверы ZCode",
+      description: "New chats on all computers can start servers from each ZCode profile alongside BB tools. Requires ACP 0.3.9+. / В новых чатах на всех компьютерах будут запускаться серверы из профиля ZCode вместе с инструментами BB. Требуется ACP 0.3.9+.",
+      default: false,
     },
   });
   let registered: { dispose(): void } | undefined;
