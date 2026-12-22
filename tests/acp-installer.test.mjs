@@ -191,7 +191,9 @@ test("the built BB bridge launches managed Rust for model discovery and thread c
         const token = randomUUID() + randomUUID();
         const remoteTokenFile = path.join(f.root, "remote token");
         fs.writeFileSync(remoteTokenFile, token, { mode: 0o600 });
-        const server = spawn(real, ["serve", "--listen", "127.0.0.1:0", "--workspace", f.root], {
+        const projectSupport = info.version !== "0.4.0";
+        const workspace = projectSupport ? ["--project", "web=" + f.root] : ["--workspace", f.root];
+        const server = spawn(real, ["serve", "--listen", "127.0.0.1:0", ...workspace], {
           env: { ...env, ZCODE_NODE: process.execPath, ZCODE_NATIVE_ENTRY: providerOptions.acpLaunchSpec.env.ZCODE_NATIVE_ENTRY, ZCODE_ACP_TOKEN: token },
           stdio: ["ignore", "ignore", "pipe"], windowsHide: true,
         });
@@ -200,10 +202,11 @@ test("the built BB bridge launches managed Rust for model discovery and thread c
           const lines = readline.createInterface({input:server.stderr});
           const [line] = await Promise.race([once(lines, "line"), exit.then(() => { throw Error("Remote server exited early"); })]);
           const remoteUrl = line.split(" ").at(-1);
-          const remote = {zcodeUseManagedAcp:true, acpLaunchSpec: launchSpec({remote:true, remoteUrl, remoteTokenFile, nativeEntry:"invalid"})};
+          const remote = {zcodeUseManagedAcp:true, acpLaunchSpec: launchSpec({remote:true, remoteUrl, remoteTokenFile, remoteProject:projectSupport ? "web" : "", nativeEntry:"invalid"})};
           const status = await request("provider/installation/status", { providerId:"acp-zcode-cli", providerOptions:remote, checkUpdates:false });
           assert.equal(status.executableName, "zcode-acp");
           assert.equal(status.installed, true);
+          assert.equal(status.minimumSupportedVersion, projectSupport ? "0.4.1" : "0.4.0");
           const list = await request("model/list", { cwd:f.root, providerOptions:remote });
           assert.match(JSON.stringify(list), /fixture/);
           const threadId = "remote-managed-test";

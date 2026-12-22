@@ -6,7 +6,7 @@ To use an existing machine profile, enter the absolute path to the directory con
 
 ## Remote ACP
 
-Use **zcode-acp 0.4.0+** on both machines. Sign in to ZCode on the server. BB runs only the client on the selected computer. One server process uses one project directory for all connections. Use separate ports and tokens for separate projects.
+Use **zcode-acp 0.4.0+** on both machines. Sign in to ZCode on the server. BB runs only the client on the selected computer. To select from multiple projects, upgrade both sides to **0.4.1+**.
 
 1. Generate a random token **once** outside the project. On Linux or macOS you can use the following commands for a new file.
 
@@ -39,6 +39,28 @@ zcode-acp serve --workspace /srv/project --listen 10.0.0.5:8443 --tls-cert chain
 **Access and recovery.** Only give the token to trusted operators. They can run commands as the server user. The workspace determines the starting directory and provides no filesystem isolation. Full access requires both `serve --permission=full` and Full Access in BB. Otherwise the server caps permissions at Accept Edits. After a disconnect, reconnect and resume the same session if its history is available. Check what actually ran before retrying. Prompts are never replayed automatically.
 
 **Remote limits.** The server handles files, commands, sign-in and MCP. Local MCP definitions and file links are unavailable. Paste text or use a server path. Local quotas and automatic retries based on them are disabled.
+
+### Multiple projects on one server
+
+Replace the command in step 3. Use existing directories on the server.
+
+```sh
+zcode-acp serve --project web=/srv/web --project api=/srv/api
+```
+
+Once the tunnel is up, run any of these commands on the BB machine. Each prints JSON and exits without creating a chat.
+
+```sh
+zcode-acp connect --url ws://127.0.0.1:8080/ --list projects
+zcode-acp connect --url ws://127.0.0.1:8080/ --list models
+zcode-acp connect --url ws://127.0.0.1:8080/ --project api --list sessions
+```
+
+Enter `api` in **Remote project ID** and open a new chat to work in `/srv/api`. For a standalone client, run `zcode-acp connect --url ws://127.0.0.1:8080/ --project api`. Leave the setting empty to use the first project or the directory specified by `--workspace`, if present. IDs accept 1–64 ASCII letters, digits, hyphens and underscores.
+
+Session pages hold up to 50 entries. For the next page, pass the returned `nextCursor` value to `--cursor`. Saved sessions resume in their original project. The client disconnects if the server does not confirm the requested project.
+
+**A shared token grants access to all projects.** To separate access, use independent OS accounts, servers, state directories and tokens.
 
 ## Include ZCode MCP servers
 

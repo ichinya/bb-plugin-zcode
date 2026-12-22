@@ -15,6 +15,8 @@ let dataDir = "";
 let desktop: ReturnType<typeof createDesktopInstaller>;
 let ensureRustAcp: ReturnType<typeof createAcpGuard>;
 const remoteMinimum = "0.4.0";
+const projectMinimum = "0.4.1";
+let ensureProjectAcp: ReturnType<typeof createAcpGuard>;
 let ensureRemoteAcp: ReturnType<typeof createAcpGuard>;
 function remoteSpec(options?: Record<string, unknown>) {
   const spec = options?.acpLaunchSpec as { command: string; args?: string[] } | undefined;
@@ -44,12 +46,13 @@ async function installationStatus(params: ReturnType<typeof providerInstallation
       checkUpdates: !!params.checkUpdates,
       signal: AbortSignal.timeout(12_000),
     });
-    const unsupported = !!current && compareDesktopVersions(current.version, remoteMinimum) < 0;
+    const minimum = remote.args?.includes("--project") ? projectMinimum : remoteMinimum;
+    const unsupported = !!current && compareDesktopVersions(current.version, minimum) < 0;
     return providerInstallationStatusSchema.parse({
       currentVersion: current?.version ?? null, latestVersion: latest?.version ?? null,
       executableName: "zcode-acp", executablePath: current?.executable ?? null,
       installed: !!current, installSource: current ? "external" : "notInstalled",
-      minimumSupportedVersion: remoteMinimum, versionUnsupported: unsupported,
+      minimumSupportedVersion: minimum, versionUnsupported: unsupported,
       needsUpdate: unsupported, installAction: null, npmGlobalPackageVersion: null, npmPackageName: null,
     });
   }
@@ -104,6 +107,7 @@ export const experimental_providerBridge = experimental_defineProviderBridge({
     dataDir = bridgeInstallationDataDir(context.dataDir);
     desktop = createDesktopInstaller({ dataDir });
     ensureRustAcp = createAcpGuard({ dataDir });
+    ensureProjectAcp = createAcpGuard({ dataDir, minVersion: projectMinimum });
     ensureRemoteAcp = createAcpGuard({ dataDir, minVersion: remoteMinimum });
     acp.start?.(context);
   },
@@ -124,7 +128,12 @@ export const experimental_providerBridge = experimental_defineProviderBridge({
       const remote = remoteSpec(options);
       if (remote && !remote.args?.[2]) throw new AcpSetupError("Set a valid Remote ACP server URL in ZCode settings.");
       if (remote?.args?.[3] === "--token-file" && !remote.args[4]) throw new AcpSetupError("Set the absolute path to the remote token file on the BB machine.");
-      if (catalogMethods.has(request?.method)) await (remote ? ensureRemoteAcp : ensureRustAcp)(options);
+      const projectIndex = remote?.args?.indexOf("--project") ?? -1;
+      if (projectIndex >= 0 && !/^[a-zA-Z0-9_-]{1,64}$/.test(remote?.args?.[projectIndex + 1] ?? "")) {
+        throw new AcpSetupError("Use a remote project ID containing letters, digits, hyphens or underscores.");
+      }
+      const ensure = projectIndex >= 0 ? ensureProjectAcp : remote ? ensureRemoteAcp : ensureRustAcp;
+      if (catalogMethods.has(request?.method)) await ensure(options);
       const resolvedLine = resolveBridgeLine(line, dataDir);
       if (!catalogMethods.has(request?.method) && request?.method !== "provider/health") { acp.handleLine(resolvedLine); return; }
       const resolved = JSON.parse(resolvedLine);

@@ -179,7 +179,7 @@ function AcpSettings() {
         </select>
       </label>
       {remote ? <section className="rounded-md border p-3">
-        <h3 className="font-semibold">{ru ? "Удалённый проект · ACP 0.4.0+" : "Remote workspace · ACP 0.4.0+"}</h3>
+        <h3 className="font-semibold">{ru ? "Удалённый проект" : "Remote workspace"} · {String(settings.values?.remoteProject ?? "").trim() || (ru ? "по умолчанию" : "default")}</h3>
         <p>{ru ? "На выбранном компьютере нужен клиент ACP и файл токена. Файлы, команды, аккаунт и MCP остаются на сервере. Локальные вложения и квоты недоступны." : "The selected machine needs the ACP client and token file. Files, commands, sign-in and MCP stay on the server. Local attachments and quota reporting are unavailable."}</p>
       </section> : <p className="text-muted-foreground">{ru ? "Выберите компьютер, на котором запускаются ваши чаты ZCode. Установка и вход выполняются для него." : "Choose the computer that runs your ZCode chats. Installation and sign-in apply to that computer."}</p>}
       {!connected && !findingHosts && <button className={button + " self-start"} disabled={busy} onClick={() => void check()}>{ru ? "Обновить список компьютеров" : "Refresh computers"}</button>}
@@ -213,7 +213,7 @@ function AcpSettings() {
         </details>
       </section>}
       {connected && !remote && <AccountSettings key={`account-${hostId}`} hostId={hostId} language={language} acpCommand={settings.values?.acpCommand} nativeEntry={settings.values?.nativeEntry} onChange={refreshModels} />}
-      {connected && <ModelAccess remote={remote} key={JSON.stringify([revision, hostId, remote, settings.values?.remoteUrl, settings.values?.remoteTokenFile, settings.values?.nativeEntry, settings.values?.acpCommand])} hostId={hostId} language={language} />}
+      {connected && <ModelAccess remote={remote} key={JSON.stringify([revision, hostId, remote, settings.values?.remoteUrl, settings.values?.remoteProject, settings.values?.remoteTokenFile, settings.values?.nativeEntry, settings.values?.acpCommand])} hostId={hostId} language={language} />}
       {connected && !remote && <details key={`profile-${hostId}`} className="rounded-md border p-3"><summary className="cursor-pointer font-medium">{ru ? "Другой путь к профилю ZCode" : "Custom ZCode profile directory"}</summary>
         <div className="mt-2"><MachineProfile key={hostId} hostId={hostId} language={language} onSaved={() => setRevision(n => n + 1)} /></div>
       </details>}

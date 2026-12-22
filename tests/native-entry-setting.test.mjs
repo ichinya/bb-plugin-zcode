@@ -38,7 +38,7 @@ test("the plugin forwards its current path to the CLI provider, including model 
     hosts: { experimental_client: () => ({ call: () => { throw new Error("No host discovery at plugin load"); } }) },
     rpc: { register() {} }, onDispose() {},
   });
-  assert.deepEqual(Object.keys(schema), ["acpCommand", "nativeEntry", "remote", "remoteUrl", "remoteTokenFile", "userMcp"]);
+  assert.deepEqual(Object.keys(schema), ["acpCommand", "nativeEntry", "remote", "remoteUrl", "remoteTokenFile", "remoteProject", "userMcp"]);
   assert.equal(schema.userMcp.default, false);
   assert.equal(schema.remote.default, false);
   const remoteSettings = { remote: true, remoteUrl: "wss://example.test/acp", remoteTokenFile: "/secret file", userMcp: true, nativeEntry: "/unused" };
@@ -49,6 +49,9 @@ test("the plugin forwards its current path to the CLI provider, including model 
     assert.deepEqual(spec.args, ["connect", "--url", "wss://example.test/acp", "--token-file", "/secret file"]);
     assert.deepEqual(spec.env, {});
   }
+  const pinned = declaration.deriveProviderOptions({ settings: {...remoteSettings, remoteProject: " api "} });
+  assert.deepEqual(pinned.acpLaunchSpec.args.slice(-2), ["--project", "api"]);
+  assert.deepEqual(declaration.deriveProviderOptions({settings:{remoteProject:"api"}}).acpLaunchSpec.args, []);
   const invalidPath = declaration.deriveProviderOptions({ settings: {...remoteSettings, remoteTokenFile: "pasted-secret"} });
   assert.deepEqual(invalidPath.acpLaunchSpec.args.slice(-2), ["--token-file", ""]);
   for (const remoteUrl of ["", "http://example.test", "wss://example.test/?token=secret", "wss://u:p@example.test"]) {

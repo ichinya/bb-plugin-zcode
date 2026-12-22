@@ -11,6 +11,7 @@ export function launchSpec(values: Readonly<Record<string, unknown>>) {
   const command = String(values.acpCommand ?? "").trim() || "zcode-acp";
   const native = String(values.nativeEntry ?? "").trim();
   const remote = values.remote === true;
+  const project = String(values.remoteProject ?? "").trim();
   const tokenFile = String(values.remoteTokenFile ?? "").trim();
   // A pasted token must never become part of the command line.
   const validPath = !tokenFile || /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(tokenFile);
@@ -23,7 +24,7 @@ export function launchSpec(values: Readonly<Record<string, unknown>>) {
   }
   return {
     displayName: "ZCode CLI", command,
-    args: remote ? ["connect", "--url", endpoint, ...(tokenFile ? ["--token-file", validPath ? tokenFile : ""] : [])] : [],
+    args: remote ? ["connect", "--url", endpoint, ...(tokenFile ? ["--token-file", validPath ? tokenFile : ""] : []), ...(project ? ["--project", project] : [])] : [],
     env: remote ? {} : {
       ...(native && { ZCODE_NATIVE_ENTRY: native }),
       ZCODE_NATIVE_USER_MCP: values.userMcp === true ? "1" : "0",
@@ -59,6 +60,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       type: "string", default: "",
       label: "Remote token file / Файл токена",
       description: "Absolute path on the BB machine, never the token itself. / Полный путь на машине BB. Сам токен не вводите. По умолчанию ZCODE_ACP_TOKEN или ~/.zcode-bridge/remote.token.",
+    },
+    remoteProject: {
+      type: "string", default: "",
+      label: "Remote project ID / ID удалённого проекта",
+      description: "Server project ID for new chats, e.g. api. Empty uses the default. Requires ACP 0.4.1+ on both sides. / ID из настроек сервера, например api. Пусто — проект по умолчанию. Нужен ACP 0.4.1+ на обеих машинах.",
     },
     userMcp: {
       type: "boolean",
