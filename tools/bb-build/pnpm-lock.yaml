@@ -451,8 +451,8 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@4.13.28:
-    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
   is-extglob@2.1.1:
@@ -892,7 +892,7 @@ snapshots:
       '@parcel/watcher': 2.6.0
       better-sqlite3: 13.0.3
       fs-native-extensions: 1.5.0
-      hono: 4.13.28
+      hono: 4.13.27
       node-pty: 1.2.0-beta.15
       picocolors: 1.1.1
       pino: 10.4.0
@@ -967,7 +967,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@4.13.28: {}
+  hono@4.13.27: {}
 
   is-extglob@2.1.1: {}
 
