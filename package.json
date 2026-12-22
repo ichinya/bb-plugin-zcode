@@ -50,7 +50,7 @@
     "typescript": "^5.7.0"
   },
   "dependencies": {
-    "@get-bb/plugin-sdk": "0.6.329",
+    "@get-bb/plugin-sdk": "0.6.255",
     "fflate": "0.8.4",
     "zod": "^4.6.5"
   },
