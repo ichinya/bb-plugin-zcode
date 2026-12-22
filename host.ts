@@ -8,11 +8,18 @@ import {
 import { resolveBridgeLine, bridgeInstallationDataDir } from "./scripts/managed-acp.mjs";
 import { withModelCatalog } from "./scripts/model-catalog.mjs";
 import { createDesktopInstaller } from "./scripts/zcode-installer.mjs";
-import { AcpSetupError, createAcpGuard } from "./scripts/acp-installer.mjs";
+import { compareDesktopVersions } from "./scripts/zcode-installation.mjs";
+import { AcpSetupError, createAcpGuard, createAcpInstaller } from "./scripts/acp-installer.mjs";
 
 let dataDir = "";
 let desktop: ReturnType<typeof createDesktopInstaller>;
 let ensureRustAcp: ReturnType<typeof createAcpGuard>;
+const remoteMinimum = "0.4.0";
+let ensureRemoteAcp: ReturnType<typeof createAcpGuard>;
+function remoteSpec(options?: Record<string, unknown>) {
+  const spec = options?.acpLaunchSpec as { command: string; args?: string[] } | undefined;
+  return spec?.args?.[0] === "connect" ? spec : undefined;
+}
 const catalogMethods = new Set(["model/list", "thread/start", "thread/resume", "thread/fork", "turn/start"]);
 
 function nativeEntry(options: Record<string, unknown> | undefined) {
@@ -30,6 +37,22 @@ export async function runDesktopMaintenance(directory: string, action: string, e
 }
 
 async function installationStatus(params: ReturnType<typeof providerInstallationStatusParamsSchema.parse>) {
+  const remote = remoteSpec(params.providerOptions);
+  if (remote) {
+    const { current, latest } = await createAcpInstaller({ dataDir }).status({
+      acpCommand: params.providerOptions?.zcodeUseManagedAcp ? "" : remote.command,
+      checkUpdates: !!params.checkUpdates,
+      signal: AbortSignal.timeout(12_000),
+    });
+    const unsupported = !!current && compareDesktopVersions(current.version, remoteMinimum) < 0;
+    return providerInstallationStatusSchema.parse({
+      currentVersion: current?.version ?? null, latestVersion: latest?.version ?? null,
+      executableName: "zcode-acp", executablePath: current?.executable ?? null,
+      installed: !!current, installSource: current ? "external" : "notInstalled",
+      minimumSupportedVersion: remoteMinimum, versionUnsupported: unsupported,
+      needsUpdate: unsupported, installAction: null, npmGlobalPackageVersion: null, npmPackageName: null,
+    });
+  }
   const status = await desktop.check(nativeEntry(params.providerOptions), false, params.checkUpdates && !params.requirement);
   const installed = Boolean(status.currentEntry);
   const installAction = params.requirement ? null
@@ -81,6 +104,7 @@ export const experimental_providerBridge = experimental_defineProviderBridge({
     dataDir = bridgeInstallationDataDir(context.dataDir);
     desktop = createDesktopInstaller({ dataDir });
     ensureRustAcp = createAcpGuard({ dataDir });
+    ensureRemoteAcp = createAcpGuard({ dataDir, minVersion: remoteMinimum });
     acp.start?.(context);
   },
   async handleLine(line) {
@@ -96,12 +120,16 @@ export const experimental_providerBridge = experimental_defineProviderBridge({
         reply(request.id, { result: await installationRun(request.params) });
         return;
       }
-      if (catalogMethods.has(request?.method)) await ensureRustAcp(request.params?.providerOptions ?? request.params?.options?.providerOptions);
+      const options = request.params?.providerOptions ?? request.params?.options?.providerOptions;
+      const remote = remoteSpec(options);
+      if (remote && !remote.args?.[2]) throw new AcpSetupError("Set a valid Remote ACP server URL in ZCode settings.");
+      if (remote?.args?.[3] === "--token-file" && !remote.args[4]) throw new AcpSetupError("Set the absolute path to the remote token file on the BB machine.");
+      if (catalogMethods.has(request?.method)) await (remote ? ensureRemoteAcp : ensureRustAcp)(options);
       const resolvedLine = resolveBridgeLine(line, dataDir);
       if (!catalogMethods.has(request?.method) && request?.method !== "provider/health") { acp.handleLine(resolvedLine); return; }
       const resolved = JSON.parse(resolvedLine);
       const spec = (resolved.params?.providerOptions ?? resolved.params?.options?.providerOptions)?.acpLaunchSpec;
-      if (spec?.env) spec.env = await withModelCatalog(dataDir, spec.env);
+      if (spec?.env && !remote) spec.env = await withModelCatalog(dataDir, spec.env);
       acp.handleLine(JSON.stringify(resolved));
     } catch (error) {
       const message = error instanceof AcpSetupError ? error.message : "ZCode provider request failed. Check installation and access in the plugin settings.";

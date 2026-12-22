@@ -10,9 +10,21 @@ export const ZCODE_CLI_PROVIDER_ID = "acp-zcode-cli";
 export function launchSpec(values: Readonly<Record<string, unknown>>) {
   const command = String(values.acpCommand ?? "").trim() || "zcode-acp";
   const native = String(values.nativeEntry ?? "").trim();
+  const remote = values.remote === true;
+  const tokenFile = String(values.remoteTokenFile ?? "").trim();
+  // A pasted token must never become part of the command line.
+  const validPath = !tokenFile || /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(tokenFile);
+  let endpoint = "";
+  if (remote) {
+    try {
+      const url = new URL(String(values.remoteUrl ?? "").trim());
+      if (["ws:", "wss:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash) endpoint = url.href;
+    } catch { /* An empty URL fails closed in the bridge. */ }
+  }
   return {
-    displayName: "ZCode CLI", command, args: [],
-    env: {
+    displayName: "ZCode CLI", command,
+    args: remote ? ["connect", "--url", endpoint, ...(tokenFile ? ["--token-file", validPath ? tokenFile : ""] : [])] : [],
+    env: remote ? {} : {
       ...(native && { ZCODE_NATIVE_ENTRY: native }),
       ZCODE_NATIVE_USER_MCP: values.userMcp === true ? "1" : "0",
     },
@@ -33,10 +45,25 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       description: "Optional for all computers. Set only for a custom resources/glm/zcode.cjs. / Для всех компьютеров. Укажите только при нестандартном пути к resources/glm/zcode.cjs.",
       default: "",
     },
+    remote: {
+      type: "boolean", default: false,
+      label: "Remote ACP / Удалённый ACP",
+      description: "Off runs locally. On uses the server project for all new chats. / Выключено — локально. Включено — все новые чаты работают с проектом на сервере.",
+    },
+    remoteUrl: {
+      type: "string", default: "",
+      label: "Server URL / Адрес сервера",
+      description: "wss://zcode.example.com:8080/ · ws://127.0.0.1:8080/ for a tunnel / для туннеля. No credentials / Без паролей и токенов.",
+    },
+    remoteTokenFile: {
+      type: "string", default: "",
+      label: "Remote token file / Файл токена",
+      description: "Absolute path on the BB machine, never the token itself. / Полный путь на машине BB. Сам токен не вводите. По умолчанию ZCODE_ACP_TOKEN или ~/.zcode-bridge/remote.token.",
+    },
     userMcp: {
       type: "boolean",
       label: "Include ZCode MCP servers / Подключать MCP-серверы ZCode",
-      description: "New chats on all computers can start servers from each ZCode profile alongside BB tools. Requires ACP 0.3.9+. / В новых чатах на всех компьютерах будут запускаться серверы из профиля ZCode вместе с инструментами BB. Требуется ACP 0.3.9+.",
+      description: "In local mode, new chats on all computers can start servers from each ZCode profile alongside BB tools. Requires ACP 0.3.9+. / В локальном режиме в новых чатах на всех компьютерах будут запускаться серверы из профиля ZCode вместе с инструментами BB. Требуется ACP 0.3.9+.",
       default: false,
     },
   });
@@ -46,8 +73,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     registered = bb.providers.register({
       id: ZCODE_CLI_PROVIDER_ID, displayName: "ZCode CLI", icon: "./icons/zcode.svg", family: "acp",
       strings: {
-        signInHint: "Open Accounts and sign-in in ZCode plugin settings for the agent machine.",
-        expiredHint: "Sign in again under Accounts and sign-in, then retry.",
+        signInHint: values.remote ? "Sign in to ZCode on the remote server." : "Open Accounts and sign-in in ZCode plugin settings for the agent machine.",
+        expiredHint: values.remote ? "Refresh your sign-in on the remote server." : "Sign in again under Accounts and sign-in, then retry.",
         installUrl: "https://github.com/ichinya/zcode-acp",
       },
       experimental_visibility: "installed",
@@ -101,8 +128,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     },
     "zcode.checkModels": async ({ hostId }) => {
       await connectedHost(hostId);
-      const nativeEntry = String((await settings.get()).nativeEntry ?? "").trim();
-      const catalog = await host.call("catalogInfo", { nativeEntry }, { hostId, timeoutMs: 10_000 });
+      const values = await settings.get();
+      const nativeEntry = String(values.nativeEntry ?? "").trim();
+      const catalog = values.remote ? null : await host.call("catalogInfo", { nativeEntry }, { hostId, timeoutMs: 10_000 });
       const result = await bb.sdk.providers.models({ hostId, providerId: ZCODE_CLI_PROVIDER_ID,
         preferCached: false, signal: AbortSignal.timeout(30_000) }).catch(() => null);
       return { catalog, modelCount: result && !result.modelLoadError ? result.models.length : null };
@@ -131,5 +159,6 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   }, { experimental_discoverable: true });
   registerUsageSource(bb,
     async () => String((await settings.get()).nativeEntry ?? "").trim(),
-    async () => String((await settings.get()).acpCommand ?? "").trim());
+    async () => String((await settings.get()).acpCommand ?? "").trim(),
+    async () => (await settings.get()).remote === true);
 }

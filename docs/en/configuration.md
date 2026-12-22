@@ -4,6 +4,42 @@ Select the connected computer in plugin settings. Under **Accounts and sign-in**
 
 To use an existing machine profile, enter the absolute path to the directory containing `.zcode/v2` under **ZCode profile directory**, and click **Save profile**. New ACP processes, model discovery and quota checks use this profile on that computer. Clear the field and save to restore the default profile.
 
+## Remote ACP
+
+Use **zcode-acp 0.4.0+** on both machines. Sign in to ZCode on the server. BB runs only the client on the selected computer. One server process uses one project directory for all connections. Use separate ports and tokens for separate projects.
+
+1. Generate a random token **once** outside the project. On Linux or macOS you can use the following commands for a new file.
+
+```sh
+mkdir -p ~/.zcode-bridge
+(umask 077; set -C; openssl rand -hex 32 > ~/.zcode-bridge/remote.token)
+```
+
+2. Transfer the same file privately to the BB machine. Only the account running the client or server should be able to read its copy. The default file is `~/.zcode-bridge/remote.token` on each computer, including `%USERPROFILE%\.zcode-bridge\remote.token` on Windows. The lookup order is `--token-file`, then `ZCODE_ACP_TOKEN`, then the default file. Keep the token out of the URL and BB settings.
+3. Start the server in the project directory. For an SSH tunnel, keep the default loopback listener.
+
+```sh
+zcode-acp serve --workspace .
+```
+
+4. On the BB machine, open the tunnel and leave it running. Replace the SSH host with your own.
+
+```sh
+ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@server
+```
+
+5. In **ZCode ACP → Configuration**, set **Server URL** to `ws://127.0.0.1:8080/`. Leave **Remote token file** empty for the default file or specify its absolute path on the BB machine. Enable **Remote ACP**, select the client machine, click **Check model access** and open a new chat. The switch applies to all BB machines. Turn it off to return to local mode.
+
+For direct connections, use a trusted certificate and a private network. Replace the example address and paths. Set **Server URL** to `wss://zcode.example.com:8443/` using the host name on the certificate. No tunnel is needed.
+
+```sh
+zcode-acp serve --workspace /srv/project --listen 10.0.0.5:8443 --tls-cert chain.pem --tls-key key.pem
+```
+
+**Access and recovery.** Only give the token to trusted operators. They can run commands as the server user. The workspace determines the starting directory and provides no filesystem isolation. Full access requires both `serve --permission=full` and Full Access in BB. Otherwise the server caps permissions at Accept Edits. After a disconnect, reconnect and resume the same session if its history is available. Check what actually ran before retrying. Prompts are never replayed automatically.
+
+**Remote limits.** The server handles files, commands, sign-in and MCP. Local MCP definitions and file links are unavailable. Paste text or use a server path. Local quotas and automatic retries based on them are disabled.
+
 ## Include ZCode MCP servers
 
 Update the adapter to **0.3.9** or later on each target computer. In the plugin settings, enable **Include ZCode MCP servers** and start a new ZCode chat. Ask the agent to call `WaitForMcpServers` and list the available tools.

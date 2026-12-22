@@ -86,8 +86,8 @@ export function createAcpInstaller({ dataDir, fetchImpl = fetch, run = runJson, 
     return { name, archive, checksum };
   }
 
-  /** @param {{acpCommand?: string, refresh?: boolean, signal?: AbortSignal}} options */
-  async function status({ acpCommand = "", refresh = false, signal } = {}) {
+  /** @param {{acpCommand?: string, refresh?: boolean, checkUpdates?: boolean, signal?: AbortSignal}} options */
+  async function status({ acpCommand = "", refresh = false, checkUpdates = true, signal } = {}) {
     let current = null, currentError = null, selected = null;
     try {
       selected = selectAcp(dataDir, acpCommand);
@@ -97,7 +97,7 @@ export function createAcpInstaller({ dataDir, fetchImpl = fetch, run = runJson, 
     } catch (error) { currentError = message(error); }
     let latest = null, releaseError = null;
     try {
-      const value = await release(refresh, signal);
+      const value = checkUpdates ? await release(refresh, signal) : null;
       if (value) {
         const version = value.tag_name.slice(1);
         checkMinimum(version, minVersion);

@@ -38,8 +38,23 @@ test("the plugin forwards its current path to the CLI provider, including model 
     hosts: { experimental_client: () => ({ call: () => { throw new Error("No host discovery at plugin load"); } }) },
     rpc: { register() {} }, onDispose() {},
   });
-  assert.deepEqual(Object.keys(schema), ["acpCommand", "nativeEntry", "userMcp"]);
+  assert.deepEqual(Object.keys(schema), ["acpCommand", "nativeEntry", "remote", "remoteUrl", "remoteTokenFile", "userMcp"]);
   assert.equal(schema.userMcp.default, false);
+  assert.equal(schema.remote.default, false);
+  const remoteSettings = { remote: true, remoteUrl: "wss://example.test/acp", remoteTokenFile: "/secret file", userMcp: true, nativeEntry: "/unused" };
+  const remote = declaration.deriveProviderOptions({ settings: remoteSettings });
+  for (const params of [{providerOptions: remote}, {options: {providerOptions: remote}}]) {
+    const p = JSON.parse(resolveBridgeLine(JSON.stringify({params}))).params;
+    const spec = (p.options ?? p).providerOptions.acpLaunchSpec;
+    assert.deepEqual(spec.args, ["connect", "--url", "wss://example.test/acp", "--token-file", "/secret file"]);
+    assert.deepEqual(spec.env, {});
+  }
+  const invalidPath = declaration.deriveProviderOptions({ settings: {...remoteSettings, remoteTokenFile: "pasted-secret"} });
+  assert.deepEqual(invalidPath.acpLaunchSpec.args.slice(-2), ["--token-file", ""]);
+  for (const remoteUrl of ["", "http://example.test", "wss://example.test/?token=secret", "wss://u:p@example.test"]) {
+    const options = declaration.deriveProviderOptions({settings: {remote: true, remoteUrl}});
+    assert.deepEqual(options.acpLaunchSpec.args, ["connect", "--url", ""]);
+  }
   assert.equal(declaration.id, "acp-zcode-cli");
   assert.deepEqual(declaration.experimental_bridgeOptions.acpLaunchSpec.env, { ZCODE_NATIVE_USER_MCP: "0" });
   assert.equal(declaration.experimental_bridgeOptions.acpLaunchSpec.command, "zcode-acp");
@@ -122,5 +137,9 @@ test("ACP settings target the selected host and activate a managed binary only o
   assert.equal(values.acpCommand, "custom-acp");
   await callbacks["acp.useManaged"]({ hostId: "host-one" });
   assert.equal(values.acpCommand, ""); assert.equal(writes, 1);
+  values.remote = true;
+  const before = calls.length;
+  assert.deepEqual(await callbacks["provider-usage.v1.listResources"]({}), {resources:[]});
+  assert.equal(calls.length, before);
   await assert.rejects(callbacks["acp.install"]({ hostId: "offline" }), /connected computer/);
 });

@@ -52,6 +52,7 @@ export function resolveBridgeLine(line, dataDir) {
       const installed = managedInstallation(dataDir);
       if (installed) options.acpLaunchSpec.command = installed.executable;
     }
+    if (options.acpLaunchSpec.args?.[0] === "connect") continue;
     const env = options.acpLaunchSpec.env || {};
     options.acpLaunchSpec.env = { ...nativeEnvironment(dataDir, env.ZCODE_NATIVE_ENTRY, { ...process.env, ...env }), ...env };
   }

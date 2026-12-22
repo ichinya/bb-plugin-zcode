@@ -5,11 +5,12 @@ import { USAGE_PROVIDER, presentUsage } from "./presentation.mjs";
 export { rpcContract } from "./contract.js";
 
 // Quota sources contribute usage rows without adding selectable chat agents.
-export default function registerUsageSource(bb: BbPluginApi, readNativeEntry: () => Promise<string> = async () => "", readAcpCommand: () => Promise<string> = async () => "") {
+export default function registerUsageSource(bb: BbPluginApi, readNativeEntry: () => Promise<string> = async () => "", readAcpCommand: () => Promise<string> = async () => "", isRemote = async () => false) {
   const host = bb.hosts.experimental_client({ contract: hostContract });
   const known = new Set<string>();
   bb.rpc.register(rpcContract, {
     [LIST]: async () => {
+      if (await isRemote()) { known.clear(); return { resources: [] }; }
       const nativeEntry = (await readNativeEntry()).trim();
       const acpCommand = (await readAcpCommand()).trim();
       const machines = (await bb.sdk.hosts.list()).filter(machine => machine.type !== "ephemeral");
@@ -34,7 +35,7 @@ export default function registerUsageSource(bb: BbPluginApi, readNativeEntry: ()
       let identity: unknown;
       try { identity = JSON.parse(resourceId); } catch { throw new Error("Unknown ZCode usage resource"); }
       const [hostId, plan] = resourceIdentity.parse(identity);
-      if (!known.has(hostId)) throw new Error("ZCode usage resource no longer exists");
+      if (await isRemote() || !known.has(hostId)) throw new Error("ZCode usage resource no longer exists");
       const nativeEntry = (await readNativeEntry()).trim();
       const acpCommand = (await readAcpCommand()).trim();
       const result = await host.call("collect", { plan, refresh, ...(nativeEntry ? { nativeEntry } : {}), ...(acpCommand ? { acpCommand } : {}) }, { hostId, signal: AbortSignal.timeout(60_000) });

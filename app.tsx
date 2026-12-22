@@ -11,7 +11,7 @@ const labels = {
   en: { computer: "Computer", current: "In use", latest: "Latest version", managed: "Installed by plugin", missing: "Not installed", noRelease: "No published release yet", pending: "Binaries are still building", install: "Install", update: "Update", check: "Check for updates", use: "Use installed ACP", working: "Working…", loading: "Loading…", empty: "No connected computers", offline: "offline", ready: "Installed version", target: "Platform", link: "Releases", custom: "The custom path has priority. To use the downloaded ACP, click “Use installed ACP”; this clears ACP executable for all computers.", sources: { custom: "custom path", managed: "installed by plugin", path: "from PATH" } },
 };
 
-function ModelAccess({ hostId, language }: { hostId: string; language: "ru" | "en" }) {
+function ModelAccess({ hostId, language, remote }: { hostId: string; language: "ru" | "en"; remote: boolean }) {
   const rpc = useRpc<typeof acpRpcContract>();
   const [result, setResult] = useState<z.infer<typeof modelCheck> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,16 +27,16 @@ function ModelAccess({ hostId, language }: { hostId: string; language: "ru" | "e
   }
   return <section className="flex flex-col items-start gap-2 rounded-md border p-3" aria-busy={busy}>
     <h3 className="font-semibold">{ru ? "Модели в BB" : "Models in BB"}</h3>
-    <p className="text-muted-foreground">{ru ? "Проверьте доступ к моделям для выбранного компьютера и аккаунта." : "Check model access for this computer and account."}</p>
+    <p className="text-muted-foreground">{remote ? (ru ? "Проверьте подключение к серверу и его модели." : "Check the server connection and models.") : ru ? "Проверьте доступ к моделям для выбранного компьютера и аккаунта." : "Check model access for this computer and account."}</p>
     <button className="rounded-md border px-3 py-1.5 disabled:opacity-50" disabled={busy} onClick={() => void check()}>
       {ru ? "Проверить доступ к моделям" : "Check model access"}
     </button>
     {result && <div role="status">
-      <p>{ru ? "Каталог моделей" : "Model catalog"} · {result.catalog ? sources[result.catalog.source] : (ru ? "не найден" : "unavailable")}
-        {result.catalog?.revision != null && <> · {ru ? "ревизия" : "revision"} {result.catalog.revision}</>}</p>
+      {!remote && <p>{ru ? "Каталог моделей" : "Model catalog"} · {result.catalog ? sources[result.catalog.source] : (ru ? "не найден" : "unavailable")}
+        {result.catalog?.revision != null && <> · {ru ? "ревизия" : "revision"} {result.catalog.revision}</>}</p>}
       <p>{result.modelCount == null ? (ru ? "BB не удалось загрузить модели" : "BB could not load models")
         : (ru ? "Доступно моделей в BB" : "Models available in BB") + " · " + result.modelCount}</p>
-      <p>{result.modelCount ? (ru ? "В новом чате выберите ZCode CLI, затем план и модель. Квоты видны в боковой панели BB." : "In a new chat, select ZCode CLI, then choose a plan and model. Your quotas appear in the BB sidebar.")
+      <p>{remote ? (result.modelCount ? (ru ? "Выберите модель в новом чате." : "Choose a model in a new chat.") : (ru ? "Проверьте адрес, токен, сертификат и вход на сервере." : "Check the URL, token, certificate and server sign-in.")) : result.modelCount ? (ru ? "В новом чате выберите ZCode CLI, затем план и модель. Квоты видны в боковой панели BB." : "In a new chat, select ZCode CLI, then choose a plan and model. Your quotas appear in the BB sidebar.")
         : (ru ? "Проверьте установку ZCode, выбранный аккаунт и доступные планы. Затем повторите проверку." : "Check your ZCode installation, selected account and available plans, then try again.")}</p>
     </div>}
     {failed && <p role="alert">{ru ? "Не удалось проверить доступ на этой машине" : "Could not check access on this computer"}</p>}
@@ -83,6 +83,7 @@ function MachineProfile({ hostId, language, onSaved }: { hostId: string; languag
 function AcpSettings() {
   const rpc = useRpc<typeof acpRpcContract>();
   const settings = useSettings();
+  const remote = settings.values?.remote === true;
   const [language, setLanguage] = useState<"ru" | "en">(() => {
     try {
       const saved = localStorage.getItem("bb.zcode-acp.language");
@@ -177,13 +178,16 @@ function AcpSettings() {
           {hosts.map(host => <option key={host.id} value={host.id} disabled={!host.connected}>{host.name}{host.connected ? "" : ` (${text.offline})`}</option>)}
         </select>
       </label>
-      <p className="text-muted-foreground">{ru ? "Выберите компьютер, на котором запускаются ваши чаты ZCode. Установка и вход выполняются для него." : "Choose the computer that runs your ZCode chats. Installation and sign-in apply to that computer."}</p>
+      {remote ? <section className="rounded-md border p-3">
+        <h3 className="font-semibold">{ru ? "Удалённый проект · ACP 0.4.0+" : "Remote workspace · ACP 0.4.0+"}</h3>
+        <p>{ru ? "На выбранном компьютере нужен клиент ACP и файл токена. Файлы, команды, аккаунт и MCP остаются на сервере. Локальные вложения и квоты недоступны." : "The selected machine needs the ACP client and token file. Files, commands, sign-in and MCP stay on the server. Local attachments and quota reporting are unavailable."}</p>
+      </section> : <p className="text-muted-foreground">{ru ? "Выберите компьютер, на котором запускаются ваши чаты ZCode. Установка и вход выполняются для него." : "Choose the computer that runs your ZCode chats. Installation and sign-in apply to that computer."}</p>}
       {!connected && !findingHosts && <button className={button + " self-start"} disabled={busy} onClick={() => void check()}>{ru ? "Обновить список компьютеров" : "Refresh computers"}</button>}
       {error && <p role="alert" className="break-words text-destructive">{error}</p>}
-      {connected && <DesktopInstall key={hostId} hostId={hostId} language={language} onInstalled={refreshModels} />}
+      {connected && !remote && <DesktopInstall key={hostId} hostId={hostId} language={language} onInstalled={refreshModels} />}
       {connected && <section className="flex min-w-0 flex-col gap-2 rounded-md border p-3" aria-busy={busy}>
         <h3 className="font-semibold">{ru ? "Адаптер BB (zcode-acp)" : "BB adapter (zcode-acp)"}</h3>
-        <p className="text-muted-foreground">{ru ? "Соединяет BB с приложением ZCode." : "Connects BB to the ZCode application."}</p>
+        <p className="text-muted-foreground">{remote ? (ru ? "Соединяет BB с удалённым сервером." : "Connects BB to the remote server.") : ru ? "Соединяет BB с приложением ZCode." : "Connects BB to the ZCode application."}</p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           <dt>{text.current}</dt><dd>{data?.current ? `${data.current.version} (${text.sources[data.current.source]})` : busy ? text.loading : data ? text.missing : "—"}</dd>
           <dt>{text.latest}</dt><dd>{data?.releaseError ? "—" : data?.latest ? `${data.latest.version}${data.latest.ready ? "" : ` · ${text.pending}`}` : busy ? text.loading : data ? text.noRelease : "—"}</dd>
@@ -208,9 +212,9 @@ function AcpSettings() {
         <a className="block underline" href="https://github.com/ichinya/zcode-acp/releases" target="_blank" rel="noopener noreferrer">{text.link}</a>
         </details>
       </section>}
-      {connected && <AccountSettings key={`account-${hostId}`} hostId={hostId} language={language} acpCommand={settings.values?.acpCommand} nativeEntry={settings.values?.nativeEntry} onChange={refreshModels} />}
-      {connected && <ModelAccess key={JSON.stringify([revision, hostId, settings.values?.nativeEntry, settings.values?.acpCommand])} hostId={hostId} language={language} />}
-      {connected && <details key={`profile-${hostId}`} className="rounded-md border p-3"><summary className="cursor-pointer font-medium">{ru ? "Другой путь к профилю ZCode" : "Custom ZCode profile directory"}</summary>
+      {connected && !remote && <AccountSettings key={`account-${hostId}`} hostId={hostId} language={language} acpCommand={settings.values?.acpCommand} nativeEntry={settings.values?.nativeEntry} onChange={refreshModels} />}
+      {connected && <ModelAccess remote={remote} key={JSON.stringify([revision, hostId, remote, settings.values?.remoteUrl, settings.values?.remoteTokenFile, settings.values?.nativeEntry, settings.values?.acpCommand])} hostId={hostId} language={language} />}
+      {connected && !remote && <details key={`profile-${hostId}`} className="rounded-md border p-3"><summary className="cursor-pointer font-medium">{ru ? "Другой путь к профилю ZCode" : "Custom ZCode profile directory"}</summary>
         <div className="mt-2"><MachineProfile key={hostId} hostId={hostId} language={language} onSaved={() => setRevision(n => n + 1)} /></div>
       </details>}
       <a className="self-start underline" href={`https://ichinya.github.io/bb-plugin-zcode/${language}/configuration.html`} target="_blank" rel="noreferrer">{ru ? "Документация ZCode для BB" : "ZCode for BB documentation"}</a>

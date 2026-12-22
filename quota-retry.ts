@@ -40,6 +40,7 @@ export function registerQuotaRetry(bb: BbPluginApi, providerId: string,
 
     const { hostId } = await bb.sdk.environments.get({ environmentId: thread.environmentId });
     const settings = await readSettings();
+    if (settings.remote === true) return;
     const nativeEntry = String(settings.nativeEntry ?? "").trim();
     const acpCommand = String(settings.acpCommand ?? "").trim();
     const { usage } = await host.call("collect", {

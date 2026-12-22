@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import readline from "node:readline";
@@ -185,6 +185,37 @@ test("the built BB bridge launches managed Rust for model discovery and thread c
     const session = await request("thread/start", { threadId: "offline-managed-test", cwd: f.root, instructionMode: "replace", options: { providerOptions, permissionMode: "full", permissionScope: "full", approvalReviewer: null, permissionEscalation: null } });
     assert.ok(session.providerThreadId);
     await request("thread/stop", { threadId: "offline-managed-test", providerThreadId: session.providerThreadId, activeTurnId: null, intent: "release" });
+    await t.test("remote model discovery and chat use the managed ACP client without a local ZCode profile",
+      { skip: /^0\.[0-3]\./.test(info.version) }, async () => {
+        const { launchSpec } = await import("../dist/server.js");
+        const token = randomUUID() + randomUUID();
+        const remoteTokenFile = path.join(f.root, "remote token");
+        fs.writeFileSync(remoteTokenFile, token, { mode: 0o600 });
+        const server = spawn(real, ["serve", "--listen", "127.0.0.1:0", "--workspace", f.root], {
+          env: { ...env, ZCODE_NODE: process.execPath, ZCODE_NATIVE_ENTRY: providerOptions.acpLaunchSpec.env.ZCODE_NATIVE_ENTRY, ZCODE_ACP_TOKEN: token },
+          stdio: ["ignore", "ignore", "pipe"], windowsHide: true,
+        });
+        const exit = once(server, "close");
+        try {
+          const lines = readline.createInterface({input:server.stderr});
+          const [line] = await Promise.race([once(lines, "line"), exit.then(() => { throw Error("Remote server exited early"); })]);
+          const remoteUrl = line.split(" ").at(-1);
+          const remote = {zcodeUseManagedAcp:true, acpLaunchSpec: launchSpec({remote:true, remoteUrl, remoteTokenFile, nativeEntry:"invalid"})};
+          const status = await request("provider/installation/status", { providerId:"acp-zcode-cli", providerOptions:remote, checkUpdates:false });
+          assert.equal(status.executableName, "zcode-acp");
+          assert.equal(status.installed, true);
+          const list = await request("model/list", { cwd:f.root, providerOptions:remote });
+          assert.match(JSON.stringify(list), /fixture/);
+          const threadId = "remote-managed-test";
+          const started = await request("thread/start", {threadId, cwd:f.root, instructionMode:"replace",
+            options:{providerOptions:remote, permissionMode:"accept-edits", permissionScope:"workspace", approvalReviewer:"user", permissionEscalation:"ask"}});
+          assert.ok(started.providerThreadId);
+          await request("thread/stop", {threadId, providerThreadId:started.providerThreadId, activeTurnId:null, intent:"release"});
+        } finally {
+          server.kill();
+          await exit;
+        }
+      });
   } finally {
     child.stdin.end();
     const kill = setTimeout(() => child.kill(), 4000);
