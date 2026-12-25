@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ichinya/zcode-acp
-          ref: 7f4f4371ece4b494d9292481d11cbf85e9ffcea3 # zcode-acp v0.4.1
+          ref: 80dc3385bb2d8f1b6967bc280c4bea7009a5d9be # zcode-acp v0.4.4
           path: .ci-zcode-acp
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
