@@ -40,6 +40,10 @@ ACP 0.3.2 uses the operating system's trusted CA certificates for account HTTPS 
 
 Select the correct machine and an individual ZCode source in **Provider usage**, then reload. A combined-panel warning may originate from another provider. Reconnect expired authorization in Desktop. Old visible values retain their previous timestamp and are not a fresh balance.
 
+## Provider requests fail TLS validation
+
+Corporate proxies and antivirus HTTPS inspection (such as Kaspersky) install a custom root CA in the operating system trust store, while Node/Electron runtimes ignore system CAs unless enabled explicitly. Starting with **zcode-acp 0.4.4**, the adapter probes `--use-system-ca` on the selected Node or Electron runtime and passes it automatically when supported. Update the adapter on the machine where the chat runs and verify that the inspection root certificate is present in the OS trust store.
+
 ## Windows cannot protect the session directory
 
 The runtime uses `powershell.exe` and Windows ACLs. Ensure Windows PowerShell 5.1 and its built-in security module are available. A PowerShell 7 parent can pass an incompatible `PSModulePath` to its child; retry from Windows PowerShell 5.1. CI runs ACP checks with that shell. Do not bypass directory protection or grant broad access to session state.
